@@ -97,12 +97,16 @@ the same RHFest version should produce the same result tomorrow.
 `.github/workflows/refresh-rhapi-catalog.yaml` runs on Mondays at 06:17 UTC
 and supports manual dispatch. The schedule becomes active once the workflow is
 present on the repository's default branch. It prepares updates against
-`develop`, reproduces the generated catalog offline, runs Ruff and pytest, then
-opens a draft PR only if the catalog changed. An existing open maintenance PR
+`develop` and skips verification and PR creation when the generated catalog is
+unchanged. Otherwise it reproduces the catalog offline, runs Ruff and pytest,
+and opens a draft PR using `.github/PULL_REQUEST_TEMPLATE/rhapi-catalog.md`. An existing open maintenance PR
 is updated on the same branch. It uses the repository token and needs no new
 secret. GitHub may require a maintainer to approve workflow runs originating
 from that token's PR events; the maintenance job runs the checks itself before
 opening the PR.
+
+Regular CI and lint workflows run on PRs and pushes to `main`/`develop`, avoiding
+duplicate feature-branch push and PR runs. Superseded runs are cancelled.
 
 The job never merges, force-pushes, or publishes an RHFest release. It preserves
 existing branch commits and merges `develop`; conflicts fail for manual review.
@@ -110,6 +114,21 @@ Review snapshot channels, definitions, and source provenance before merging.
 Changed upstream structures or new API majors need extractor/compatibility
 review and focused tests. Catalog updates only affect users after an RHFest
 release; pin an exact release tag or commit for reproducible plugin checks.
+
+## Catalog updates and RHFest releases
+
+The bundled catalog belongs to the pinned RHFest release or commit. Merging a
+catalog PR does not update existing Action tags or Docker images: users receive
+it with a subsequent RHFest release. Multiple catalog changes can be batched in
+one release. Updating a catalog without changing the engine still changes its
+available evidence, so immutable RHFest tags and images must not be overwritten.
+
+A separately versioned catalog could decouple data updates from engine releases.
+That would require an explicit catalog selection, schema compatibility checks,
+and recorded provenance. Any remote selection should resolve to an immutable
+version and digest, not a moving `latest`; the bundled catalog should remain the
+default for offline validation. This separate distribution is not implemented
+by the current PR.
 
 ## Rules and follow-up work
 

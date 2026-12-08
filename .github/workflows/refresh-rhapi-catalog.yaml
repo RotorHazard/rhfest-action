@@ -52,48 +52,35 @@ jobs:
         shell: bash
         run: |
           git clone --no-checkout https://github.com/RotorHazard/RotorHazard.git "$RUNNER_TEMP/rotorhazard-catalog-source"
-          uv run --group dev python -m rhfest.compatibility.update --repository "$RUNNER_TEMP/rotorhazard-catalog-source" --refresh
-      - name: Verify the generated update offline
+          uv run --frozen python -m rhfest.compatibility.update --repository "$RUNNER_TEMP/rotorhazard-catalog-source" --refresh
+      - name: Detect catalog changes before running checks
+        id: changes
         shell: bash
         run: |
-          set -euo pipefail
-          uv run --group dev python -m rhfest.compatibility.update --repository "$RUNNER_TEMP/rotorhazard-catalog-source" --check
-          uv run --group dev ruff check .
-          uv run --group dev ruff format --check .
-          uv run --group dev pytest
-      - name: Open or update a draft PR only when data changes
-        shell: bash
-        run: |
-          set -euo pipefail
           if git diff --quiet -- "$CATALOG_FILE"; then
-            echo "No API catalog changes."
-            exit 0
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No API catalog changes. Skipping verification and PR creation."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Verify the generated update offline
+        if: steps.changes.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --frozen --group dev python -m rhfest.compatibility.update --repository "$RUNNER_TEMP/rotorhazard-catalog-source" --check
+          uv run --frozen --group dev ruff check .
+          uv run --frozen --group dev ruff format --check .
+          uv run --frozen --group dev pytest
+      - name: Open or update a draft PR only when data changes
+        if: steps.changes.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
           git add -- "$CATALOG_FILE"
           git commit -m "Refresh pinned RHAPI catalog snapshots"
           git push -u origin "$CATALOG_BRANCH"
           existing_pr="$(gh pr list --head "$CATALOG_BRANCH" --base develop --state open --json number --jq 'length')"
           if [ "$existing_pr" -eq 0 ]; then
-            cat > "$RUNNER_TEMP/rhapi-catalog-pr.md" <<'BODY'
-          ## Proposed change
-
-          Refresh the bundled RHAPI catalog from published stable releases,
-          prereleases, and the official development branch. Sources are pinned
-          to immutable commits; earlier development observations are retained.
-
-          Review the generated API changes and coverage before merging.
-          No RHFest release is published automatically.
-
-          ## Validation
-
-          Offline regeneration, Ruff, and pytest passed in the maintenance run.
-          GitHub may ask a maintainer to approve PR workflow runs created by
-          the repository token before the existing CI checks run.
-
-          ## Checklist
-
-          - [x] Generated catalog reproduced offline.
-          - [x] Tests and lint passed.
-          BODY
-            gh pr create --draft --base develop --head "$CATALOG_BRANCH" --label maintenance --title "Refresh pinned RHAPI catalog snapshots" --body-file "$RUNNER_TEMP/rhapi-catalog-pr.md"
+            gh pr create --draft --base develop --head "$CATALOG_BRANCH" --label maintenance --title "Refresh pinned RHAPI catalog snapshots" --body-file .github/PULL_REQUEST_TEMPLATE/rhapi-catalog.md
           fi
