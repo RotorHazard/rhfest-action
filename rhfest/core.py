@@ -5,6 +5,12 @@ import os
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
+from rhfest.compatibility.catalog import (
+    SUPPORTED_API_MAJORS,
+    load_catalog,
+    parse_api_version,
+)
+from rhfest.compatibility.lifecycle import CompatibilityTargetError, resolve_target
 from rhfest.const import RHFEST_VERSION
 from rhfest.engine import ValidationEngine
 from rhfest.models import ValidationContext
@@ -28,6 +34,7 @@ def run_rhfest(
     *,
     select: str | Iterable[str] | None = None,
     ignore: str | Iterable[str] | None = None,
+    target: str | None = None,
 ) -> int:
     """Validate a repository and return the engine-determined exit status."""
     active_reporter = reporter or Reporter()
@@ -37,10 +44,20 @@ def run_rhfest(
         select=select,
         ignore=ignore,
     )
+    target_snapshot = None
+    if target is not None:
+        snapshot = resolve_target(target, load_catalog())
+        if parse_api_version(snapshot["api_version"])[0] not in SUPPORTED_API_MAJORS:
+            raise CompatibilityTargetError("Target RHAPI major requires review")
+        target_snapshot = snapshot["id"]
     print(f"RHFest version: {RHFEST_VERSION}", file=active_reporter.stream)
     if selection.active:
         active_reporter.report_configuration(selection.summary)
-    context = ValidationContext(Path(base_path).resolve())
+    if target_snapshot is not None:
+        active_reporter.report_configuration(f"target={target_snapshot} (RH005)")
+    context = ValidationContext(
+        Path(base_path).resolve(), target_snapshot=target_snapshot
+    )
     result = engine.run(context, active_reporter, selection=selection)
     return result.exit_code
 
@@ -67,6 +84,12 @@ def _parser() -> argparse.ArgumentParser:
         metavar="SELECTORS",
         help="Ignore exact rule codes or families after selection.",
     )
+    parser.add_argument(
+        "--target",
+        metavar="SNAPSHOT",
+        help="RotorHazard snapshot for RH005 (for example v4.5.2); "
+        "defaults to the declared API.",
+    )
     return parser
 
 
@@ -85,8 +108,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         else _environment_selectors("IGNORE")
     )
     try:
-        status = run_rhfest(detect_base_path(), select=select, ignore=ignore)
-    except RuleSelectionError as error:
+        target = (
+            arguments.target
+            if arguments.target is not None
+            else _environment_selectors("TARGET")
+        )
+        status = run_rhfest(
+            detect_base_path(), select=select, ignore=ignore, target=target
+        )
+    except (RuleSelectionError, CompatibilityTargetError) as error:
         parser.error(str(error))
     raise SystemExit(status)
 

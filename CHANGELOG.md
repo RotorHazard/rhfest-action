@@ -2,6 +2,20 @@
 
 This changelog highlights user-facing changes in RHFest. The complete list of merged pull requests remains available in the corresponding GitHub release.
 
+## [3.3.0] - 2026-12-08
+
+### Added
+
+- Added `RH003` warnings when statically resolved public RHAPI members require a newer API than the plugin's declared `required_rhapi_version`.
+- Added `RH004` warnings for call arguments that are incompatible with the known signatures at the declared API version, including newer parameters on existing methods.
+- Added `RH005` warnings for explicitly deprecated members and support for reviewed removal notices. Checks use the declared minimum API by default, preserving legitimate support for older RotorHazard versions.
+- Added explicit RotorHazard target selection for `RH005` through `--target`, `RHFEST_TARGET`, and the Action's `target` input.
+- Added `RH006` warnings for resolved `time.sleep` and `gevent.sleep` calls directly inside statically registered LED effect handlers, with guidance to use `effect_delay`.
+- Added a bundled RHAPI catalog covering official stable releases, prereleases, and pinned development snapshots. Validation remains offline and does not execute plugin or upstream source code.
+- Added weekly draft PRs for reviewed catalog updates. Catalog changes are delivered with regular RHFest releases.
+
+The new rules report warnings without failing validation and support the existing `select` and `ignore` controls. Dynamic or uncertain cases remain outside their documented analysis scope; passing these checks does not certify complete runtime compatibility.
+
 ## [3.2.3] - 2026-08-30
 
 ### Added
@@ -172,7 +186,8 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 - Initial release of the RHFest GitHub Action with plugin repository structure and manifest validation.
 - Added validation logging and GitHub Actions integration.
 
-[Unreleased]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.3...develop
+[Unreleased]: https://github.com/RotorHazard/rhfest-action/compare/v3.3.0...develop
+[3.3.0]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.3...v3.3.0
 [3.2.3]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.0...v3.2.1
