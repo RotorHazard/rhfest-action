@@ -3,6 +3,6 @@
   name: 🎉 Check RHFest
   description: Validate a RotorHazard plugin repository with RHFest
   entry: rhfest
-  language: docker
+  language: python
   pass_filenames: false
   always_run: true

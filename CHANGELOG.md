@@ -6,7 +6,11 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ### Native GitHub Action
 
-The GitHub Action now runs the Python package directly through uv instead of building a Docker image. Existing workflow references and inputs remain valid. The Action provisions Python itself, uses the selected source ref and lockfile, and validates the caller's repository in a separate environment. The pre-commit hook remains Docker-based for now.
+The GitHub Action now runs the Python package directly through uv instead of building a Docker image. Existing workflow references and inputs remain valid. The Action provisions Python itself, uses the selected source ref and lockfile, and validates the caller's repository in a separate environment.
+
+### Native pre-commit hook
+
+The `rhfest` pre-commit hook now installs the Python package from the selected Git ref in pre-commit's isolated environment instead of building a Docker image. Python 3.13 or newer must be available. The repository URL, hook ID, stages, arguments and environment settings remain unchanged after updating the ref. Dependencies are resolved from `pyproject.toml`; pre-commit does not use `uv.lock`.
 
 ### Standalone package distribution
 

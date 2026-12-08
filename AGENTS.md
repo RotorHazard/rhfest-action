@@ -1,6 +1,6 @@
 # RHFest
 
-RHFest is a Python CLI used by a native composite GitHub Action and a Docker-based pre-commit hook. Both integrations install the package from their selected source ref. The Action uses uv, its own lockfile and a temporary environment; the hook currently builds the Dockerfile. Keep release preparation explicit and simple; the publish workflow builds the version already recorded in the source.
+RHFest is a Python CLI used by a native composite GitHub Action and a standard Python pre-commit hook. Both integrations install the package from their selected source ref. The Action uses uv, its own lockfile and a temporary environment; pre-commit uses pip and an isolated environment with an available Python 3.13+ interpreter. The hook resolves dependencies from pyproject.toml without consuming uv.lock. Keep release preparation explicit and simple; the publish workflow builds the version already recorded in the source.
 
 ## Release preparation
 
@@ -9,7 +9,7 @@ For a release `X.Y.Z`, update these files together in the release PR, before cre
 1. Run `uv version --no-sync X.Y.Z` to update `[project].version` in `pyproject.toml` and the project version in `uv.lock`. Use the real release version, without a leading `v`.
 2. Finalize the user-facing changes in `CHANGELOG.md` under the new version and release date. Update the comparison links at the bottom, including the `Unreleased` baseline. Preserve historical release entries and version references.
 
-Check that the package version, lockfile version, changelog version and intended GitHub release tag (`vX.Y.Z`) agree. The integration files need no per-release changes: the Action installs its selected source with the frozen lockfile, and the hook currently uses `language: docker` with `entry: rhfest`. Do not replace source-pinned execution with the latest package from PyPI, or introduce a separate version constant, runtime version lookup or release-time version override.
+Check that the package version, lockfile version, changelog version and intended GitHub release tag (`vX.Y.Z`) agree. The integration files need no per-release changes: the Action installs its selected source with the frozen lockfile, and the hook uses `language: python` with `entry: rhfest`. Do not replace source-pinned execution with the latest package from PyPI, or introduce a separate version constant, runtime version lookup or release-time version override.
 
 ## Release checks
 
@@ -25,7 +25,7 @@ docker build -t rhfest-release-check .
 docker run --rm rhfest-release-check --version
 ```
 
-Install the wheel and sdist separately in fresh environments outside the source checkout. Verify `rhfest --version`, `python -m rhfest.core --version`, successful and failing plugin validation, and loading the bundled RHAPI catalog. Both artifacts, the local CLI and the locally built image must report `vX.Y.Z`. The Action and hook currently build the selected source, so they can also validate prepared changes before publication.
+Install the wheel and sdist separately in fresh environments outside the source checkout. Verify `rhfest --version`, `python -m rhfest.core --version`, successful and failing plugin validation, and loading the bundled RHAPI catalog. Both artifacts, the local CLI and the locally built image must report `vX.Y.Z`. The Action and hook install the selected source, so they can also validate prepared changes before publication.
 
 ## Publication
 
