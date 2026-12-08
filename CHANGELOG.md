@@ -2,6 +2,16 @@
 
 This changelog highlights user-facing changes in RHFest. The complete list of merged pull requests remains available in the corresponding GitHub release.
 
+## Unreleased
+
+### Consistent version reporting
+
+The Docker Action, pre-commit hook, local CLI and published Docker image now install the same Python package and report its package version. SHA-pinned Actions show the Action reference separately instead of using it as the version. The Docker Action continues to build the selected source ref.
+
+The package version is now part of normal release preparation alongside the changelog. Version detection no longer depends on the `RHFEST_VERSION` environment variable or Docker build argument.
+
+The installed `rhfest` command also supports `--version`. Existing `python -m rhfest.core` invocations remain available.
+
 ## [3.3.0] - 2026-12-08
 
 ### Added

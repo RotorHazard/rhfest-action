@@ -53,6 +53,15 @@ also available for users who prefer automatic compatible updates:
 
 Moving tags trade strict reproducibility for automatic updates.
 
+RHFest reports its installed Python package version. SHA-pinned Actions also
+show the selected Action reference separately. The Docker Action and pre-commit
+hook build and install the source at the selected ref, just like local builds.
+
+During release preparation, run `uv version --no-sync X.Y.Z` and include the
+updated `pyproject.toml` and `uv.lock` with the changelog. Use the same version
+for the release tag. Package metadata supplies the version for every
+installation, including the published Docker image.
+
 To adopt rule families incrementally or suppress a deliberate exception, pass
 the corresponding Action inputs:
 
@@ -127,7 +136,7 @@ uv run pre-commit install
 4. Run the application
 
 ```bash
-uv run python -m rhfest.core
+uv run rhfest
 ```
 
 Use `--select` and `--ignore` with comma-separated exact codes or complete rule
@@ -151,6 +160,9 @@ RHFest validates the current directory outside GitHub Actions and Docker. Set
 `GITHUB_WORKSPACE` to validate another path using the same discovery behavior as
 the action. A run exits with status `1` when it contains one or more error
 diagnostics; warnings alone exit with status `0`.
+
+Use `uv run rhfest --version` to inspect the installed version. Docker users can
+run `docker run --rm ghcr.io/rotorhazard/rhfest-action:v3 --version`.
 
 ### Run tests
 
