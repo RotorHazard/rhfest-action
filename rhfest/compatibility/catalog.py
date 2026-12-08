@@ -3,10 +3,17 @@
 import ast
 import json
 import re
+from collections import Counter
 from functools import lru_cache
 from importlib.resources import files
 from typing import Any
 
+from rhfest.compatibility.aliases import (
+    dynamic_alias_value,
+    method_alias,
+    public_self_path,
+    validate_aliases,
+)
 from rhfest.compatibility.decorators import supported_decorators, verified_forwarders
 from rhfest.compatibility.markers import deprecation_marker
 
@@ -140,30 +147,62 @@ def constructor_members(
     ]
     if len(initializers) != 1:
         raise ValueError("Expected one RHAPI constructor")
-    for node in initializers[0].body:
-        if not isinstance(node, ast.Assign):
-            # A changed constructor must be reviewed instead of losing namespaces.
-            if any(
-                isinstance(child, (ast.Assign, ast.AnnAssign))
-                for child in ast.walk(node)
-            ):
-                raise ValueError(
-                    "Conditional or annotated RHAPI initialization requires review"
-                )
-            continue
+    initializer = initializers[0]
+    remaining = Counter(
+        path[0]
+        for item in ast.walk(initializer)
+        if isinstance(item, ast.Attribute)
+        and isinstance(item.ctx, (ast.Store, ast.Del))
+        and (path := public_self_path(item)) is not None
+    )
+    rebound = {name for name, count in remaining.items() if count > 1}
+    known = class_members(root, lines, forwarders)
+    for node in constructor_assignments(initializer):
         for target in node.targets:
-            if (
-                not isinstance(target, ast.Attribute)
-                or not isinstance(target.value, ast.Name)
-                or target.value.id != "self"
-                or not is_public(target.attr)
-            ):
+            path = public_self_path(target)
+            if path is None:
                 continue
-            members.setdefault(target.attr, {"kind": "attribute", "signature": None})
-            members.update(
-                namespace_members(node.value, target.attr, classes, lines, forwarders)
+            remaining[path[0]] -= 1
+            if len(path) != 1:
+                continue
+            name = path[0]
+            blocked = (
+                rebound
+                | {name}
+                | {pending for pending, count in remaining.items() if count > 0}
             )
+            definition = method_alias(node.value, known, blocked)
+            additions = {name: definition or {"kind": "attribute", "signature": None}}
+            if not dynamic_alias_value(node.value):
+                additions.update(
+                    namespace_members(node.value, name, classes, lines, forwarders)
+                )
+            # Rebinding a root invalidates previous namespace members. Aliases
+            # to any rebound or not-yet-initialized root remain unresolved.
+            for previous in tuple(known):
+                if previous == name or previous.startswith(f"{name}."):
+                    known.pop(previous)
+                    members.pop(previous, None)
+            known.update(additions)
+            members.update(additions)
     return members
+
+
+def constructor_assignments(initializer: ast.FunctionDef) -> list[ast.Assign]:
+    """Require review of unsupported constructor initialization and mutations."""
+    assignments = []
+    for node in initializer.body:
+        if isinstance(node, ast.Assign):
+            assignments.append(node)
+        elif any(
+            isinstance(child, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Delete))
+            for child in ast.walk(node)
+        ):
+            raise ValueError(
+                "Conditional, annotated or mutating "
+                "RHAPI initialization requires review"
+            )
+    return assignments
 
 
 def extract_api(source: str) -> tuple[str, dict[str, dict]]:
@@ -319,6 +358,7 @@ def validate_catalog(catalog: dict) -> None:
             ):
                 raise ValueError("Invalid RHAPI deprecation evidence")
             seen.update(references)
+    validate_aliases(catalog)
     validate_removals(catalog)
 
 

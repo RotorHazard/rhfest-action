@@ -63,6 +63,44 @@ observations remain usable for plugins that declare a development-only API
 version after upstream moves on. Absence from a snapshot alone is not evidence
 of deprecation.
 
+## Public method aliases
+
+The extractor resolves explicit root assignments such as
+`self.__ = self.language.__` in constructor source order. The target must already
+be a known bound method on the root or an explicitly constructed namespace.
+Previously resolved method aliases can be chained; their canonical target is
+flattened. Each public alias keeps its own path and snapshot availability, with
+the target's already bound signature copied once. Changes to the target or its
+signature stay specific to that snapshot. RH003 compares the public alias's
+availability, and RH004 diagnostics retain the alias name used by the plugin.
+
+Schema 3 adds optional `alias_of` metadata to resolved method definitions, for
+example `"alias_of": "language.__"` on the `__` member. The normal `kind` and
+`signature` fields remain usable by existing readers without following aliases.
+Catalogs without `alias_of` still load. Validation checks that each canonical
+target is a direct public method in every referenced snapshot, with matching
+signature and deprecation evidence. Self references, cycles, missing targets
+and cross-snapshot contradictions in metadata are rejected.
+
+Missing or forward targets, cyclic assignments, private/external paths,
+`getattr` lookups and arbitrary call results keep unknown signatures. Properties
+and namespace objects are not assumed to be callable methods. Aliases depending
+on rebound roots or nested mutations also remain unresolved; the extractor
+does not model arbitrary constructor execution. Conditional or annotated
+initialization, deletions, augmented assignments and unsupported namespace
+constructors still require review.
+
+A resolved alias to a deprecated method retains that method's explicit marker
+and source line. A removed canonical path does not establish a removal notice
+for a public alias. RH005 still requires reviewed evidence for the public path
+it diagnoses.
+
+The bundled `__` alias points to `language.__` in every pinned snapshot. Its
+assignment and translation-method signature are verified in immutable sources,
+including [v4.2.0](https://github.com/RotorHazard/RotorHazard/blob/ba713ed2994912184836862bebc24621dd600b5c/src/server/RHAPI.py),
+and preserved in regression fixtures. Normal validation remains offline and
+never evaluates the constructor or imports upstream code.
+
 ## Verified forwarding decorators
 
 `callWithDatabaseWrapper` is verified from the complete function AST in each
