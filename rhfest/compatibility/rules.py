@@ -1,9 +1,10 @@
 """RHFest rules for evidence-backed RHAPI compatibility warnings."""
 
-from typing import TYPE_CHECKING
+import ast
 
+from rhfest.compatibility.calls import incompatible_call
 from rhfest.compatibility.catalog import load_catalog, parse_api_version, required_api
-from rhfest.compatibility.guards import guarded_attributes
+from rhfest.compatibility.guards import guarded_attributes, guarded_calls
 from rhfest.models import (
     Capability,
     Diagnostic,
@@ -14,9 +15,6 @@ from rhfest.models import (
 )
 from rhfest.rule import Rule
 from rhfest.source import RhapiProvenance, RhapiProvenanceAnalyzer, locate_attribute
-
-if TYPE_CHECKING:
-    import ast
 
 
 class MinimumApiVersionRule(Rule):
@@ -84,4 +82,76 @@ class MinimumApiVersionRule(Rule):
                             ),
                         )
                     )
+        return diagnostics
+
+
+class ApiCallSignatureRule(Rule):
+    """RH004: warn about proven incompatible calls at the declared API."""
+
+    code = "RH004"
+    family = RuleFamily.ROTORHAZARD
+    phase = RulePhase.SOURCE
+    order = 40
+    severity = Severity.WARNING
+    requires = frozenset({Capability.PYTHON_SOURCES, Capability.MANIFEST_DATA})
+
+    def check(self, context: ValidationContext) -> list[Diagnostic]:
+        """Compare resolved, unguarded calls with the declared API's signatures."""
+        manifest = context.manifest_data
+        declared = (
+            parse_api_version(manifest.get("required_rhapi_version"))
+            if isinstance(manifest, dict)
+            else None
+        )
+        if declared is None:
+            return []
+        catalog = load_catalog()
+        diagnostics = []
+        for source in context.python_sources or ():
+            guarded = guarded_calls(source.tree)
+            calls: list[tuple[ast.Call, RhapiProvenance]] = []
+            RhapiProvenanceAnalyzer(
+                lambda *_: None,
+                on_public_call=lambda node, provenance, found=calls: found.append(
+                    (node, provenance)
+                ),
+            ).analyze(source.tree)
+            for call, provenance in calls:
+                if id(call) in guarded:
+                    continue
+                mismatch = incompatible_call(call, provenance.path, declared, catalog)
+                if mismatch is None:
+                    continue
+                node = mismatch.node
+                line = node.lineno
+                source_line = source.source.splitlines()[line - 1]
+                column = (
+                    len(source_line.encode("utf-8")[: node.col_offset].decode("utf-8"))
+                    + 1
+                )
+                location = {"line": line, "column": column}
+                if isinstance(node, ast.Attribute):
+                    location = locate_attribute(source.source, node)
+                elif isinstance(node, ast.keyword) and node.arg is not None:
+                    location["end_line"] = line
+                    location["end_column"] = column + len(node.arg)
+                elif isinstance(node, ast.Name):
+                    location["end_line"] = line
+                    location["end_column"] = column + len(node.id)
+                diagnostics.append(
+                    self.diagnostic(
+                        f"Call to 'rhapi.{'.'.join(provenance.path)}' is incompatible "
+                        f"with RHAPI {declared[0]}.{declared[1]}: {mismatch.reason}.",
+                        path=source.relative_path,
+                        **location,
+                        help_text=(
+                            "Known bound signature(s): "
+                            + "; ".join(mismatch.signatures)
+                            + f". Source ({mismatch.evidence['channel']}, "
+                            + f"{mismatch.evidence['ref']}): "
+                            + mismatch.evidence["source"]
+                            + ". Check arguments, the declared API, or a fallback."
+                        ),
+                    )
+                )
         return diagnostics

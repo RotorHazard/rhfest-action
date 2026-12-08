@@ -175,6 +175,37 @@ prevents later refreshes from discarding known development targets.
 This detects some underestimated requirements; an absence of warnings does not
 certify runtime compatibility. See [catalog maintenance](rhapi-catalog.md).
 
+### RH004 — API call signature compatibility
+
+Warn when a statically resolved public RHAPI call is rejected by every known
+signature at the manifest's declared `required_rhapi_version`. This covers
+unexpected keyword arguments, too many positional arguments, missing required
+parameters, positional-only/keyword-only restrictions, repeated keywords, and
+parameters supplied twice. Defaults and variadic parameters follow Python's
+argument-binding semantics; upstream code and argument expressions are never
+executed. Parameter types and values are not checked.
+
+RH004 reuses RH000's ASTs and the public-path provenance shared with RH001 and
+RH003, including simple local aliases to bound methods. It compares only exact,
+covered API versions within a reviewed API major. Stable snapshots take
+precedence over prereleases, then development snapshots. If multiple signatures
+exist for the same selected API/channel, accepting any known signature prevents
+a finding. An unknown/decorated signature also prevents a finding. RH004 does
+not extrapolate a signature from a neighboring API minor.
+
+Calls protected by RH003's recognized feature/version guards or explicit
+`AttributeError`/`TypeError` fallback regions are excluded conservatively. Dynamic
+call targets, callable property/attribute values, unresolved `*args`/`**kwargs`,
+and members missing from the target API are not signature findings. RH003
+handles newer member introductions separately.
+
+Diagnostics identify the member, declared API, incompatible argument or binding
+error, known bound signatures, and an immutable upstream source reference.
+Unknown default values are displayed as `...`. This is a warning-first rollout:
+findings do not fail builds, and normal selection controls including
+`--ignore RH004` apply. An absence of findings does not certify runtime
+compatibility or later versions' behavior.
+
 ## Diagnostic output
 
 Every diagnostic contains a stable code, severity, message, family, and optional

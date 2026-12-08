@@ -7,7 +7,7 @@ from pathlib import Path
 
 import voluptuous as vol
 
-from rhfest.compatibility.rules import MinimumApiVersionRule
+from rhfest.compatibility.rules import ApiCallSignatureRule, MinimumApiVersionRule
 from rhfest.const import (
     GIT_URL_REGEX,
     MANIFEST_FILE,
@@ -653,4 +653,5 @@ DEFAULT_RULES: tuple[Rule, ...] = (
     PrivateRhapiAccessRule(),
     InitializeEntryPointRule(),
     MinimumApiVersionRule(),
+    ApiCallSignatureRule(),
 )

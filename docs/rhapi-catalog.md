@@ -139,5 +139,6 @@ release; it does not change the behavior of an already released RHFest version.
 - [RH005 #389](https://github.com/RotorHazard/rhfest-action/issues/389): verified
   official deprecations/removals and explicit target-version semantics.
 
-Only RH003 is implemented in this first change. The catalog retains the data
-needed for later rules, but no speculative RH004/RH005 diagnostics are emitted.
+RH003 and RH004 use the bundled catalog for member introductions and call
+signature compatibility. RH005 remains a follow-up; no speculative deprecation
+or removal diagnostics are emitted.

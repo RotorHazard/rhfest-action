@@ -17,6 +17,7 @@ ROOT_RHAPI = RhapiProvenance()
 type ProvenanceMap = dict[str, RhapiProvenance]
 type PrivateAccessCallback = Callable[[ast.Attribute, RhapiProvenance], None]
 type PublicAccessCallback = Callable[[ast.Attribute, RhapiProvenance], None]
+type PublicCallCallback = Callable[[ast.Call, RhapiProvenance], None]
 
 
 def get_rhapi_provenance(
@@ -87,17 +88,19 @@ def common_provenance(*states: ProvenanceMap) -> ProvenanceMap:
 
 
 class RhapiProvenanceAnalyzer:
-    """Find private access on locally established RHAPI-derived expressions."""
+    """Track RHAPI-derived members and report established accesses and calls."""
 
     def __init__(
         self,
         on_private_access: PrivateAccessCallback,
         *,
         on_public_access: PublicAccessCallback | None = None,
+        on_public_call: PublicCallCallback | None = None,
     ) -> None:
-        """Configure a callback for each offending attribute access."""
+        """Configure private/public access and public call callbacks."""
         self._on_private_access = on_private_access
         self._on_public_access = on_public_access
+        self._on_public_call = on_public_call
 
     def analyze(self, tree: ast.Module) -> None:
         """Analyze a module in source order with scope-local provenance."""
@@ -335,7 +338,10 @@ class RhapiProvenanceAnalyzer:
     def _scan(self, node: ast.AST, derived: ProvenanceMap) -> None:
         """Inspect expressions for private accesses without following calls."""
         _ExpressionScanner(
-            derived, self._on_private_access, self._on_public_access
+            derived,
+            self._on_private_access,
+            self._on_public_access,
+            self._on_public_call,
         ).visit(node)
 
     @staticmethod
@@ -357,10 +363,12 @@ class _ExpressionScanner(ast.NodeVisitor):
         derived: ProvenanceMap,
         on_private_access: PrivateAccessCallback,
         on_public_access: PublicAccessCallback | None = None,
+        on_public_call: PublicCallCallback | None = None,
     ) -> None:
         self._derived = derived
         self._on_private_access = on_private_access
         self._on_public_access = on_public_access
+        self._on_public_call = on_public_call
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
         """Report only the named private member on an RHAPI-derived chain."""
@@ -374,6 +382,17 @@ class _ExpressionScanner(ast.NodeVisitor):
             and public_provenance.path is not None
         ):
             self._on_public_access(node, public_provenance)
+        self.generic_visit(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        """Resolve the called member before scanning argument-side bindings."""
+        provenance = get_rhapi_provenance(node.func, self._derived)
+        if (
+            self._on_public_call is not None
+            and provenance is not None
+            and provenance.path
+        ):
+            self._on_public_call(node, provenance)
         self.generic_visit(node)
 
     def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
@@ -412,7 +431,10 @@ class _ExpressionScanner(ast.NodeVisitor):
         """Analyze generator inputs before applying their local bindings."""
         local_derived = dict(self._derived)
         local_scanner = _ExpressionScanner(
-            local_derived, self._on_private_access, self._on_public_access
+            local_derived,
+            self._on_private_access,
+            self._on_public_access,
+            self._on_public_call,
         )
         for generator in generators:
             local_scanner.visit(generator.iter)

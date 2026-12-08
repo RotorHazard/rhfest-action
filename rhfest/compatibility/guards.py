@@ -20,6 +20,20 @@ def has_compatibility_guard(node: ast.AST) -> bool:
 
 
 def guarded_attributes(tree: ast.Module) -> set[int]:
+    """Exclude member accesses protected by recognized compatibility fallbacks."""
+    return guarded_nodes(tree, (ast.Attribute,), frozenset({"AttributeError"}))
+
+
+def guarded_calls(tree: ast.Module) -> set[int]:
+    """Exclude optional calls, including signature-related TypeError fallbacks."""
+    return guarded_nodes(tree, (ast.Call,), frozenset({"AttributeError", "TypeError"}))
+
+
+def guarded_nodes(
+    tree: ast.Module,
+    node_types: tuple[type[ast.AST], ...],
+    exceptions: frozenset[str],
+) -> set[int]:
     """Exclude uncertain conditional features and supported early-return guards.
 
     Both branches are excluded deliberately: proving compound predicates and
@@ -30,7 +44,7 @@ def guarded_attributes(tree: ast.Module) -> set[int]:
 
     def protect(node: ast.AST) -> None:
         guarded.update(
-            id(item) for item in ast.walk(node) if isinstance(item, ast.Attribute)
+            id(item) for item in ast.walk(node) if isinstance(item, node_types)
         )
 
     for node in ast.walk(tree):
@@ -45,7 +59,7 @@ def guarded_attributes(tree: ast.Module) -> set[int]:
                 and any(
                     handler.type is not None
                     and any(
-                        isinstance(item, ast.Name) and item.id == "AttributeError"
+                        isinstance(item, ast.Name) and item.id in exceptions
                         for item in ast.walk(handler.type)
                     )
                     for handler in node.handlers
