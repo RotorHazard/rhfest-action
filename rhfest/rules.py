@@ -19,6 +19,7 @@ from rhfest.const import (
     PYPI_PACKAGE_REGEX,
     VERSION_REGEX,
 )
+from rhfest.led.rules import LedEffectDelayRule
 from rhfest.models import (
     Capability,
     Diagnostic,
@@ -659,4 +660,5 @@ DEFAULT_RULES: tuple[Rule, ...] = (
     MinimumApiVersionRule(),
     ApiCallSignatureRule(),
     ApiLifecycleRule(),
+    LedEffectDelayRule(),
 )
