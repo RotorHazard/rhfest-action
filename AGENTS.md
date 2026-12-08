@@ -1,0 +1,36 @@
+# RHFest
+
+RHFest is a Python CLI used by a Docker-based GitHub Action and pre-commit hook. Both integrations build the Dockerfile at the selected source ref and install the same package. Keep release preparation explicit and simple; the publish workflow builds the version already recorded in the source.
+
+## Release preparation
+
+For a release `X.Y.Z`, update these files together in the release PR, before creating the release tag:
+
+1. Run `uv version --no-sync X.Y.Z` to update `[project].version` in `pyproject.toml` and the project version in `uv.lock`. Use the real release version, without a leading `v`.
+2. Finalize the user-facing changes in `CHANGELOG.md` under the new version and release date. Update the comparison links at the bottom, including the `Unreleased` baseline. Preserve historical release entries and version references.
+
+Check that the package version, lockfile version, changelog version and intended GitHub release tag (`vX.Y.Z`) agree. The integration files need no per-release changes: keep `image: "Dockerfile"` in `action.yml` and `language: docker` with `entry: rhfest` in `.pre-commit-hooks.yaml`. Do not introduce a separate version constant, runtime version lookup or release-time version override.
+
+## Release checks
+
+Run the existing checks:
+
+```bash
+uv run --group dev pytest
+uv run --group dev pre-commit run --all-files
+uv run --group dev pre-commit validate-manifest .pre-commit-hooks.yaml
+uv build --no-sources
+uv run rhfest --version
+docker build -t rhfest-release-check .
+docker run --rm rhfest-release-check --version
+```
+
+Install the wheel and sdist separately in fresh environments outside the source checkout. Verify `rhfest --version`, `python -m rhfest.core --version`, successful and failing plugin validation, and loading the bundled RHAPI catalog. Both artifacts, the local CLI and the locally built image must report `vX.Y.Z`. The Action and hook currently build the selected source, so they can also validate prepared changes before publication.
+
+## Publication
+
+Publish the GitHub release as `vX.Y.Z` from the commit containing all release preparation changes, using the existing release branch and PR process. Release Drafter supplies the draft release notes.
+
+The existing `Publish Docker image` workflow runs on `release: published`. It builds the image using the package version in the tagged source and publishes it to GHCR. For stable releases it also updates the moving image and Action tags, such as `v3` and `v3.4`.
+
+Verify that the workflow succeeds and that `docker run --rm ghcr.io/rotorhazard/rhfest-action:vX.Y.Z --version` reports the intended version before considering the release complete.

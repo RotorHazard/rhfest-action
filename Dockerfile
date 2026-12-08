@@ -6,12 +6,8 @@ ENV UV_LINK_MODE=copy
 # Set the working directory
 WORKDIR /app
 
-# Add build arguments
-ARG RHFEST_VERSION
-ENV RHFEST_VERSION=${RHFEST_VERSION}
-
 # Copy project metadata files
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock README.md LICENSE ./
 
 # Install dependencies first (before copying source code for caching efficiency)
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -22,11 +18,10 @@ COPY rhfest /app/rhfest
 
 # Install the project itself (so it's recognized as an installed package)
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev
+    uv sync --frozen --no-dev --no-editable
 
 # Ensure Python can find installed binaries & packages
 ENV PATH="/app/.venv/bin:$PATH"
-ENV PYTHONPATH="/app"
 
 # Run RHFest validation and pass local CLI flags through Docker arguments
-ENTRYPOINT ["python", "-m", "rhfest.core"]
+ENTRYPOINT ["rhfest"]

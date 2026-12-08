@@ -2,7 +2,7 @@
 - id: rhfest
   name: 🎉 Check RHFest
   description: Validate a RotorHazard plugin repository with RHFest
-  entry: python -m rhfest.core
+  entry: rhfest
   language: docker
   pass_filenames: false
   always_run: true

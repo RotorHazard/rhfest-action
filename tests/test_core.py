@@ -7,8 +7,57 @@ from typing import Any
 
 import pytest
 
-from rhfest.core import detect_base_path, run_rhfest
+from rhfest.const import RHFEST_VERSION
+from rhfest.core import detect_base_path, main, run_rhfest
 from rhfest.report import Reporter
+
+
+def test_version_option_without_a_plugin_repository(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Version inspection succeeds without discovering or validating a plugin."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_WORKSPACE", raising=False)
+
+    with pytest.raises(SystemExit) as result:
+        main(["--version"])
+
+    assert result.value.code == 0
+    output = capsys.readouterr()
+    assert output.out == f"RHFest {RHFEST_VERSION}\n"
+    assert output.err == ""
+
+
+@pytest.mark.parametrize(
+    "action_ref", [None, "v3", "d4c698c095e92988efac768aebc6e5daa2876e94"]
+)
+def test_version_and_action_reference_are_reported_separately(
+    monkeypatch: pytest.MonkeyPatch,
+    repository_factory: Callable[[dict[str, Any], str], Path],
+    valid_manifest: dict[str, Any],
+    action_ref: str | None,
+) -> None:
+    """Pinned and moving refs retain the readable version in validation logs."""
+    if action_ref is None:
+        monkeypatch.delenv("GITHUB_ACTION_REF", raising=False)
+    else:
+        monkeypatch.setenv("GITHUB_ACTION_REF", action_ref)
+    stream = StringIO()
+    status = run_rhfest(
+        repository_factory(valid_manifest),
+        Reporter(stream, github_actions=True, show_debug_tree=False),
+    )
+
+    lines = stream.getvalue().splitlines()
+    assert status == 0
+    assert lines[0] == f"RHFest version: {RHFEST_VERSION}"
+    if action_ref is None:
+        assert "Action reference:" not in stream.getvalue()
+    else:
+        assert lines[1] == f"Action reference: {action_ref}"
+    assert lines[-1] == "All checks passed!"
 
 
 def test_detect_base_path_prefers_github_workspace(

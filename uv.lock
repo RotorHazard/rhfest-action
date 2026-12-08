@@ -343,8 +343,8 @@ wheels = [
 
 [[package]]
 name = "rhfest-action"
-version = "0.0.0"
-source = { virtual = "." }
+version = "3.3.0"
+source = { editable = "." }
 default-groups = []
 dependencies = [
     { name = "requests" },
