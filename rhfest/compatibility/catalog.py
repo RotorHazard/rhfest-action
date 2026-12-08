@@ -7,7 +7,9 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Any
 
-SCHEMA_VERSION = 2
+from rhfest.compatibility.markers import deprecation_marker
+
+SCHEMA_VERSION = 3
 CHANNEL_PRIORITY = {"stable": 0, "prerelease": 1, "development": 2}
 REPOSITORY = "RotorHazard/RotorHazard"
 SOURCE_PATH = "src/server/RHAPI.py"
@@ -67,7 +69,7 @@ def method_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> dict | Non
     }
 
 
-def class_members(node: ast.ClassDef) -> dict[str, dict]:
+def class_members(node: ast.ClassDef, lines: list[str]) -> dict[str, dict]:
     """Read explicit public definitions; unknown inheritance is not flattened."""
     if any(
         not isinstance(base, ast.Name) or base.id != "object" for base in node.bases
@@ -92,11 +94,14 @@ def class_members(node: ast.ClassDef) -> dict[str, dict]:
             "kind": "property" if is_property else "method",
             "signature": None if is_property else method_signature(item),
         }
+        marker = deprecation_marker(item, lines)
+        if marker is not None:
+            members[item.name]["deprecation"] = marker
     return members
 
 
 def namespace_members(
-    value: ast.expr, prefix: str, classes: dict[str, ast.ClassDef]
+    value: ast.expr, prefix: str, classes: dict[str, ast.ClassDef], lines: list[str]
 ) -> dict[str, dict]:
     """Resolve public namespace constructors explicitly or request a review."""
     if not isinstance(value, ast.Call):
@@ -109,12 +114,12 @@ def namespace_members(
         raise ValueError(msg)
     return {
         f"{prefix}.{name}": metadata
-        for name, metadata in class_members(namespace).items()
+        for name, metadata in class_members(namespace, lines).items()
     }
 
 
 def constructor_members(
-    root: ast.ClassDef, classes: dict[str, ast.ClassDef]
+    root: ast.ClassDef, classes: dict[str, ast.ClassDef], lines: list[str]
 ) -> dict[str, dict]:
     """Resolve explicit root attributes and their local namespace implementations."""
     members = {}
@@ -145,7 +150,7 @@ def constructor_members(
             ):
                 continue
             members.setdefault(target.attr, {"kind": "attribute", "signature": None})
-            members.update(namespace_members(node.value, target.attr, classes))
+            members.update(namespace_members(node.value, target.attr, classes, lines))
     return members
 
 
@@ -157,8 +162,9 @@ def extract_api(source: str) -> tuple[str, dict[str, dict]]:
     root = classes.get("RHAPI")
     if root is None:
         raise ValueError("RHAPI class missing")
-    members = class_members(root)
-    members.update(constructor_members(root, classes))
+    lines = source.splitlines()
+    members = class_members(root, lines)
+    members.update(constructor_members(root, classes, lines))
     if not any(name.startswith("db.") for name in members):
         raise ValueError("RHAPI database namespace missing; extraction needs review")
     return version, dict(sorted(members.items()))
@@ -187,7 +193,9 @@ def literal_api_version(tree: ast.Module) -> str:
     return ".".join(str(constants[name]) for name in names)
 
 
-def build_catalog(snapshots: list[tuple[dict, str]]) -> dict:
+def build_catalog(
+    snapshots: list[tuple[dict, str]], *, removals: list[dict] | None = None
+) -> dict:
     """Group identical definitions while preserving each release's availability."""
     snapshots_data = []
     members: dict[str, list[dict]] = {}
@@ -219,6 +227,7 @@ def build_catalog(snapshots: list[tuple[dict, str]]) -> dict:
         "repository": REPOSITORY,
         "source_path": SOURCE_PATH,
         "snapshots": snapshots_data,
+        "removals": removals if removals is not None else [],
         "members": dict(sorted(members.items())),
     }
 
@@ -287,7 +296,17 @@ def validate_catalog(catalog: dict) -> None:
                 or seen.intersection(references)
             ):
                 raise ValueError("Invalid RHAPI member availability")
+            marker = definition.get("deprecation")
+            if marker is not None and (
+                not isinstance(marker, dict)
+                or not isinstance(marker.get("message"), str)
+                or not marker["message"].startswith("Deprecated.")
+                or type(marker.get("line")) is not int
+                or marker["line"] < 1
+            ):
+                raise ValueError("Invalid RHAPI deprecation evidence")
             seen.update(references)
+    validate_removals(catalog)
 
 
 def validate_snapshot(snapshot: dict) -> None:
@@ -359,3 +378,76 @@ def required_api(
     if declared_published and not published:
         return earliest
     return earliest if parse_api_version(earliest["api_version"]) > declared else None
+
+
+def validate_removals(catalog: dict) -> None:
+    """Require reviewed removal notices and explicit target snapshots."""
+    notices = catalog.get("removals")
+    if not isinstance(notices, list):
+        raise TypeError("RHAPI removal evidence must be a list")
+    identities = {item["id"] for item in catalog["snapshots"]}
+    seen = set()
+    for notice in notices:
+        if not isinstance(notice, dict):
+            raise TypeError("RHAPI removal notice must be an object")
+        member = notice.get("member")
+        refs = notice.get("snapshots")
+        commit = notice.get("commit", "")
+        path = notice.get("path", "")
+        line = notice.get("line")
+        quote = notice.get("quote")
+        replacement = notice.get("replacement")
+        if (
+            not isinstance(member, str)
+            or not member
+            or not isinstance(refs, list)
+            or not refs
+            or not set(refs) <= identities
+            or not isinstance(commit, str)
+            or re.fullmatch(r"[0-9a-f]{40}", commit) is None
+            or not isinstance(path, str)
+            or not path
+            or path.startswith("/")
+            or ".." in path.split("/")
+            or "#" in path
+            or "?" in path
+            or type(line) is not int
+            or line < 1
+            or not isinstance(quote, str)
+            or not quote.strip()
+            or not notice_names_member(quote, member)
+            or re.search(r"\bremoved\b", quote, re.IGNORECASE) is None
+            or not isinstance(notice.get("sha256"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", notice["sha256"]) is None
+            or notice.get("source")
+            != f"https://github.com/{REPOSITORY}/blob/{commit}/{path}#L{line}"
+            or (
+                replacement is not None
+                and (
+                    not isinstance(replacement, str)
+                    or not replacement
+                    or not notice_names_member(quote, replacement)
+                )
+            )
+        ):
+            raise ValueError("Invalid RHAPI removal evidence")
+        for identity in refs:
+            if (member, identity) in seen:
+                raise ValueError("Duplicate RHAPI removal evidence")
+            seen.add((member, identity))
+        present = {
+            identity
+            for variant in catalog["members"].get(member, [])
+            for identity in variant["snapshots"]
+        }
+        if present.intersection(refs):
+            raise ValueError("RHAPI removal notice contradicts member availability")
+
+
+def notice_names_member(quote: str, member: str) -> bool:
+    """Require an exact public path, not a substring of a different member."""
+    return (
+        all(part.isidentifier() and is_public(part) for part in member.split("."))
+        and re.search(rf"(?<![\w.])(?:rhapi\.)?{re.escape(member)}(?!\w|\.\w)", quote)
+        is not None
+    )

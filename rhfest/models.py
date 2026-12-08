@@ -107,6 +107,7 @@ class ValidationContext:
     manifest_source: str | None = None
     manifest_document: ManifestDocument | None = None
     python_sources: tuple[PythonSource, ...] | None = None
+    target_snapshot: str | None = None
 
     @property
     def manifest_data(self) -> Any | None:

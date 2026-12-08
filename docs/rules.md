@@ -206,6 +206,43 @@ findings do not fail builds, and normal selection controls including
 `--ignore RH004` apply. An absence of findings does not certify runtime
 compatibility or later versions' behavior.
 
+### RH005 — API lifecycle evidence
+
+Warn about statically established public RHAPI members that are explicitly
+marked deprecated or documented as removed at the selected target. A
+**deprecated** member is still present in the target source. A **removed** member
+requires a reviewed official notice and confirmed absence in that target.
+Missing members, similar method names, and changes in behavior do not establish
+removal or a replacement.
+
+By default, the target is the manifest's exact declared RHAPI version. Stable
+snapshots take precedence over prerelease and development snapshots. All
+snapshots in the selected API/channel must agree on the lifecycle state;
+ambiguous patch-level history yields no finding. A member deprecated or removed
+only in a later API does not invalidate a legitimate older minimum.
+
+To inspect lifecycle state for a particular runtime, pass `--target v4.5.2`,
+`RHFEST_TARGET`, or the Action's `target` input. CLI overrides the local
+environment, which overrides the Action input. Release IDs may omit `v`;
+prereleases and development snapshots require their exact bundled IDs (a
+development ID includes its commit SHA). Unknown targets fail configuration with
+exit code 2 and never trigger a download. Unreviewed API majors are not enabled.
+The target applies to RH005; RH003 and RH004 still check the manifest's minimum.
+It does not certify complete runtime compatibility.
+
+RH005 shares the existing public-member alias analysis and excludes recognized
+feature/version guards and `AttributeError` fallback regions. Dynamic access,
+unknown versions, cross-major assumptions, and missing evidence produce no
+speculative finding. Simple method aliases are diagnosed where the member is
+first retrieved. Normal select/ignore controls apply, including `--ignore RH005`.
+Warnings alone do not fail validation.
+
+Diagnostics distinguish available-but-deprecated members from documented
+removals and include the affected target and an immutable evidence link. A
+replacement is suggested only when the reviewed official removal notice names
+it explicitly. See [catalog maintenance](rhapi-catalog.md) for supported evidence
+formats and the current coverage.
+
 ## Diagnostic output
 
 Every diagnostic contains a stable code, severity, message, family, and optional

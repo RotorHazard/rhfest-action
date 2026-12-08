@@ -12,6 +12,10 @@ inputs:
     description: "Exact rule codes or families to ignore after selection"
     required: false
     default: ""
+  target:
+    description: "RotorHazard snapshot for RH005; defaults to the declared API"
+    required: false
+    default: ""
 runs:
   using: "docker"
   image: "Dockerfile"
