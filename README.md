@@ -177,7 +177,24 @@ The rule families are:
 - `RHxxx` — RotorHazard-specific Python source analysis
 
 See the [rule catalog](docs/rules.md) for the stable code mapping, detailed rule
-behavior, diagnostic formats, and instructions for adding a rule.
+behavior, diagnostic formats, analysis limits, and instructions for adding a rule.
+
+### Minimum RHAPI requirements
+
+`RH003` warns when a statically established public RHAPI member was introduced
+after the plugin's declared `required_rhapi_version`. It uses a catalog bundled
+with each RHFest release, covering official stable releases, prereleases, and pinned
+development snapshots, and never downloads or
+executes upstream code during validation. Warnings do not fail existing builds;
+`--ignore RH003` suppresses them through the normal rule-selection controls.
+
+The first version handles direct member paths and simple local aliases.
+Recognized feature/version guards and `AttributeError` fallback paths are
+excluded conservatively. Dynamic access, arbitrary call results, object fields,
+closures, unknown API versions, and unreviewed API majors are not proof of
+compatibility. RHFest does not rewrite the manifest or certify that a plugin
+works at runtime. See [catalog maintenance](docs/rhapi-catalog.md) for coverage,
+source provenance, reproducible updates, weekly draft PRs, and the follow-up rules.
 
 ### Run pre-commit checks
 

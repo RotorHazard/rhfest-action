@@ -137,6 +137,44 @@ uses the AST and source text cached by RH000 and never reparses `__init__.py`.
 Guidance refers to RotorHazard's stable `initialize(rhapi)` plugin contract and
 does not embed a version-specific list of RHAPI methods.
 
+### RH003 — Minimum API requirement
+
+Warn when a proven public RHAPI member access was introduced after the manifest's
+declared `required_rhapi_version`. The diagnostic identifies the member, declared
+and required API versions, source range, and immutable upstream source reference.
+Warnings do not change the process exit status. Normal `select` and `ignore`
+configuration applies, including `--ignore RH003`.
+
+RH003 consumes RH000's cached ASTs and the public-path provenance shared with
+RH001. It recognizes direct access, callback parameters named `rhapi`, and simple
+local root, namespace, and member aliases. Reassignment and ambiguous branch
+merges invalidate precise public paths; unrelated values are not classified as
+RHAPI merely because they expose a matching method name.
+
+Recognized `hasattr`/`getattr` or `API_VERSION_MAJOR`/`API_VERSION_MINOR`
+conditionals, short-circuit feature checks, early-return guard clauses, and
+`AttributeError` fallback regions are excluded conservatively. Both branches of
+recognized compatibility checks are excluded; RH003 does not evaluate arbitrary
+Python predicates. This favors false negatives over raising the minimum for a
+legitimate optional feature. Dynamic lookup, imported helpers, object fields,
+containers, arbitrary call results, closures, and complex interprocedural flows
+are outside the initial analysis.
+
+Only API versions observed in the bundled catalog and explicitly reviewed API
+majors are compared. Unknown members/versions and missing or invalid manifest
+requirements do not yield an invented minimum. A member present in an older
+release but removed later is not a newer-introduction finding; signature changes
+and verified deprecations/removals belong to separate follow-up rules.
+
+Development and prerelease observations are identified explicitly in diagnostics.
+A member observed only on development does not become part of a stable contract
+simply because upstream has not incremented its API number. Published evidence
+takes precedence for published API requirements; retained development history
+prevents later refreshes from discarding known development targets.
+
+This detects some underestimated requirements; an absence of warnings does not
+certify runtime compatibility. See [catalog maintenance](rhapi-catalog.md).
+
 ## Diagnostic output
 
 Every diagnostic contains a stable code, severity, message, family, and optional
@@ -166,8 +204,9 @@ automatically.
 
 ## Adding a rule
 
-1. Add a `Rule` subclass in `rhfest/rules.py` with a new stable code, family,
-   phase, and order.
+1. Subclass the common `Rule` contract in `rhfest/rule.py` with a new stable code,
+   family, phase, and order. Focused rules may live in a subpackage such as
+   `rhfest/compatibility/`; the built-in registry stays in `rhfest/rules.py`.
 2. Declare required context values as a `frozenset` of typed `Capability`
    members in `requires`. Use `ValidationContext` for shared discovery data
    instead of another rule instance.

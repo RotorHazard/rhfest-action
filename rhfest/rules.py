@@ -3,12 +3,11 @@
 import ast
 import json
 import re
-from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import ClassVar
 
 import voluptuous as vol
 
+from rhfest.compatibility.rules import MinimumApiVersionRule
 from rhfest.const import (
     GIT_URL_REGEX,
     MANIFEST_FILE,
@@ -23,10 +22,10 @@ from rhfest.models import (
     PythonSource,
     RuleFamily,
     RulePhase,
-    Severity,
     ValidationContext,
 )
-from rhfest.source import RhapiProvenance, RhapiProvenanceAnalyzer
+from rhfest.rule import Rule
+from rhfest.source import RhapiProvenance, RhapiProvenanceAnalyzer, locate_attribute
 
 MANIFEST_SCHEMA = vol.Schema(
     {
@@ -52,50 +51,6 @@ MANIFEST_SCHEMA = vol.Schema(
     required=True,
     extra=vol.PREVENT_EXTRA,
 )
-
-
-class Rule(ABC):
-    """Common contract for a validation rule."""
-
-    code: ClassVar[str]
-    family: ClassVar[RuleFamily]
-    phase: ClassVar[RulePhase]
-    order: ClassVar[int]
-    severity: ClassVar[Severity] = Severity.ERROR
-    requires: ClassVar[frozenset[Capability]] = frozenset()
-
-    def is_applicable(self, context: ValidationContext) -> bool:
-        """Return whether all explicitly declared context is available."""
-        return all(context.has(capability) for capability in self.requires)
-
-    def diagnostic(  # noqa: PLR0913
-        self,
-        message: str,
-        *,
-        path: str | None = None,
-        line: int | None = None,
-        column: int | None = None,
-        end_line: int | None = None,
-        end_column: int | None = None,
-        help_text: str | None = None,
-    ) -> Diagnostic:
-        """Create a diagnostic carrying this rule's stable metadata."""
-        return Diagnostic(
-            code=self.code,
-            severity=self.severity,
-            message=message,
-            family=self.family,
-            path=path,
-            line=line,
-            column=column,
-            end_line=end_line,
-            end_column=end_column,
-            help=help_text,
-        )
-
-    @abstractmethod
-    def check(self, context: ValidationContext) -> list[Diagnostic]:
-        """Run this rule and return findings without reporting side effects."""
 
 
 class CustomPluginsRule(Rule):
@@ -663,26 +618,6 @@ def locate_manifest_key(
     }
 
 
-def locate_attribute(source: str, node: ast.Attribute) -> dict[str, int]:
-    """Return a one-based source range for an AST attribute name."""
-    line = node.end_lineno or node.lineno
-    end_offset = node.end_col_offset
-    if end_offset is None:
-        return {"line": line, "column": node.col_offset + 1}
-
-    source_line = source.splitlines()[line - 1]
-    encoded_line = source_line.encode("utf-8")
-    start_offset = end_offset - len(node.attr.encode("utf-8"))
-    column = len(encoded_line[:start_offset].decode("utf-8")) + 1
-    end_column = len(encoded_line[:end_offset].decode("utf-8")) + 1
-    return {
-        "line": line,
-        "column": column,
-        "end_line": line,
-        "end_column": end_column,
-    }
-
-
 def locate_definition_name(
     source: str,
     node: ast.FunctionDef | ast.AsyncFunctionDef,
@@ -717,4 +652,5 @@ DEFAULT_RULES: tuple[Rule, ...] = (
     PythonSourceRule(),
     PrivateRhapiAccessRule(),
     InitializeEntryPointRule(),
+    MinimumApiVersionRule(),
 )
