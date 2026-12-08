@@ -55,8 +55,8 @@ Moving tags trade strict reproducibility for automatic updates.
 
 RHFest reports its installed Python package version. The Action provisions Python
 3.15 through uv and installs the source at the selected ref using its lockfile;
-it does not require Docker or a PyPI release. Your workflow and inputs stay the
-same. Validation uses a separate environment under the runner's temporary
+it does not require Docker or a PyPI release. The `select` and `ignore` inputs
+stay the same. Validation uses a separate environment under the runner's temporary
 directory and checks the caller's repository without syncing its Python
 environment. uv's download cache is keyed on the Action's own lockfile.
 
@@ -267,8 +267,8 @@ lifecycle state, select an exact bundled RotorHazard release:
 uv run python -m rhfest.core --select RH005 --target v4.5.2
 ```
 
-The equivalent Action input is `target: "v4.5.2"`; `RHFEST_TARGET` is available
-for local/container configuration. This target applies to RH005, while RH003
+`RHFEST_TARGET` is also available for explicit runtime selection. The Action
+has no `target` input. This target applies to RH005, while RH003
 and RH004 keep checking the manifest minimum. Targets never download new data.
 Later removals do not invalidate old-version plugins by default. See the
 [RH005 rule](docs/rules.md#rh005--api-lifecycle-evidence) for evidence and coverage.

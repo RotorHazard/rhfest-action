@@ -4,9 +4,17 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ## Unreleased
 
+### Breaking changes — planned for v4.0.0
+
+- The Action's `target` input has been removed. Remove `with.target` from workflows when upgrading. RH005 checks the manifest's declared RHAPI version by default; explicit runtime selection remains available through the CLI's `--target` flag or `RHFEST_TARGET`.
+- The native Python pre-commit hook requires an available Python 3.13+ interpreter instead of Docker. Install a supported interpreter before updating the hook ref; use `language_version` if pre-commit runs on an older Python.
+- The native Action uses a Bash shell and uv on the runner. GitHub-hosted Ubuntu is the supported runner; custom runners must support this execution model.
+
+Keep existing v3 release refs and moving v3 tags on the Docker-based implementation. Publish these integration changes as v4.0.0.
+
 ### Native GitHub Action
 
-The GitHub Action now runs the Python package directly through uv instead of building a Docker image. Existing workflow references and inputs remain valid. The Action provisions Python itself, uses the selected source ref and lockfile, and validates the caller's repository in a separate environment.
+The GitHub Action now runs the Python package directly through uv instead of building a Docker image. The repository path and the `select` and `ignore` inputs remain unchanged. The Action provisions Python itself, uses the selected source ref and lockfile, and validates the caller's repository in a separate environment.
 
 ### Native pre-commit hook
 

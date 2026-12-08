@@ -4,6 +4,8 @@ RHFest is a Python CLI used by a native composite GitHub Action and a standard P
 
 ## Release preparation
 
+The next release containing the native integrations and removal of the Action's `target` input must be v4.0.0. The Python pre-commit hook also changes the local runtime prerequisite from Docker to Python 3.13+. Keep historical v3 release refs and moving v3 Action tags on the Docker-based implementation; do not publish these changes as v3.x. Include the migration instructions from the changelog in the release notes.
+
 For a release `X.Y.Z`, update these files together in the release PR, before creating the release tag:
 
 1. Run `uv version --no-sync X.Y.Z` to update `[project].version` in `pyproject.toml` and the project version in `uv.lock`. Use the real release version, without a leading `v`.
