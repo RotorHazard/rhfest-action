@@ -36,9 +36,25 @@ compared numerically; gaps such as 1.6 without a covered release are not filled
 by extrapolation.
 
 Different RotorHazard releases can expose the same RHAPI version. The catalog
-keeps those snapshots distinct. RH003 compares API minima only: an API member
-added without an API version increment cannot be assigned a higher API minimum
-reliably. Development-only members are reported as development observations,
+keeps those snapshots distinct. The shared resolver selects every stable snapshot
+for an exact API version, falling back to prerelease and then development
+snapshots only when no higher-priority channel covers that API. It distinguishes
+a catalogued path present in a snapshot, a catalogued path absent there, and an
+unknown public path. Uncovered API versions have no selected snapshots.
+A present method can still have an unknown signature.
+
+RH003 reports mixed availability across those selected snapshots, naming the
+exact snapshot IDs where the member is present and absent. Additions,
+disappearances and reintroductions within an API version do not establish an
+API-version boundary: no higher API minimum is invented. RH004 requires a known
+method signature in every selected snapshot and warns only if all reject the
+call; any accepted or unknown shape, or missing member, suppresses the signature
+warning. RH005 still requires consistent explicit lifecycle evidence across all
+selected snapshots, or evidence for the explicitly selected target.
+These checks describe only bundled observations, not missing releases or a
+continuous range of supported RotorHazard versions.
+
+Development-only members are reported as development observations,
 even when upstream has not incremented the API constant yet. Published evidence
 is preferred when checking a published API contract: a historical development
 snapshot must not lower a released member's minimum. Earlier development

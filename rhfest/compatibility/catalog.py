@@ -336,18 +336,38 @@ def validate_snapshot(snapshot: dict) -> None:
         raise ValueError("Invalid published RHAPI snapshot reference")
 
 
+def api_snapshots(declared: tuple[int, int], catalog: dict) -> tuple[dict, ...]:
+    """Select every stable snapshot, falling back to prerelease then development."""
+    if declared[0] not in SUPPORTED_API_MAJORS:
+        return ()
+    snapshots = [
+        item
+        for item in catalog["snapshots"]
+        if parse_api_version(item["api_version"]) == declared
+    ]
+    if not snapshots:
+        return ()
+    priority = min(CHANNEL_PRIORITY[item["channel"]] for item in snapshots)
+    return tuple(
+        sorted(
+            (
+                item
+                for item in snapshots
+                if CHANNEL_PRIORITY[item["channel"]] == priority
+            ),
+            key=lambda item: item["id"],
+        )
+    )
+
+
 def required_api(
     path: tuple[str, ...], declared: tuple[int, int], catalog: dict
 ) -> dict | None:
     """Return evidence of newer introduction only within covered, reviewed APIs."""
-    if declared[0] not in SUPPORTED_API_MAJORS:
+    selected = api_snapshots(declared, catalog)
+    if not selected:
         return None
     snapshots = {snapshot["id"]: snapshot for snapshot in catalog["snapshots"]}
-    if not any(
-        parse_api_version(snapshot["api_version"]) == declared
-        for snapshot in snapshots.values()
-    ):
-        return None
     variants = catalog["members"].get(".".join(path), [])
     available = [
         snapshots[identity]
@@ -355,7 +375,10 @@ def required_api(
         for identity in variant["snapshots"]
         if parse_api_version(snapshots[identity]["api_version"])[0] == declared[0]
     ]
-    if not available:
+    if not available or {item["id"] for item in selected}.intersection(
+        item["id"] for item in available
+    ):
+        # Mixed presence within one API is release-specific, not a higher minimum.
         return None
     # Published contracts take precedence over historical development constants:
     # upstream may add a method before incrementing its API version for release.

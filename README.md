@@ -242,6 +242,9 @@ with each RHFest release, covering official stable releases, prereleases, and pi
 development snapshots, and never downloads or
 executes upstream code during validation. Warnings do not fail existing builds;
 `--ignore RH003` suppresses them through the normal rule-selection controls.
+When releases sharing the declared API differ in member availability, RH003
+lists the covered snapshots where the member is present and absent. It does
+not invent a higher API minimum for those differences.
 
 The first version handles direct member paths and simple local aliases.
 Recognized feature/version guards and `AttributeError` fallback paths are
@@ -256,7 +259,10 @@ manifest's declared API version. It warns about incompatible keywords, argument
 counts, and required parameters, including changes to methods that already
 existed. It shares RH003's conservative alias and optional-feature analysis;
 unresolved argument expansion (`*args`/`**kwargs`), decorated signatures, and
-callable property values are not proof of incompatibility. Warnings do not fail
+callable property values are not proof of incompatibility. Every selected
+snapshot must provide a known signature rejecting the call before RH004 warns.
+Stable snapshots take precedence over prerelease and development observations.
+Warnings do not fail
 validation; `--ignore RH004` suppresses them.
 
 `RH005` warns about explicitly deprecated or documented removed members. It

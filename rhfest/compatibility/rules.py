@@ -3,9 +3,15 @@
 import ast
 
 from rhfest.compatibility.calls import incompatible_call
-from rhfest.compatibility.catalog import load_catalog, parse_api_version, required_api
+from rhfest.compatibility.catalog import (
+    api_snapshots,
+    load_catalog,
+    parse_api_version,
+    required_api,
+)
 from rhfest.compatibility.guards import guarded_attributes, guarded_calls
 from rhfest.compatibility.lifecycle import lifecycle_evidence
+from rhfest.compatibility.resolver import member_coverage
 from rhfest.models import (
     Capability,
     Diagnostic,
@@ -19,7 +25,7 @@ from rhfest.source import RhapiProvenance, RhapiProvenanceAnalyzer, locate_attri
 
 
 class MinimumApiVersionRule(Rule):
-    """RH003: warn about proven public API access newer than the manifest."""
+    """RH003: warn about API minima and observed release availability differences."""
 
     code = "RH003"
     family = RuleFamily.ROTORHAZARD
@@ -39,6 +45,7 @@ class MinimumApiVersionRule(Rule):
         if declared is None:
             return []
         catalog = load_catalog()
+        snapshots = api_snapshots(declared, catalog)
         diagnostics = []
         for source in context.python_sources or ():
             guarded = guarded_attributes(source.tree)
@@ -60,6 +67,39 @@ class MinimumApiVersionRule(Rule):
                         terminal[key] = (node, provenance)
             for _, (node, provenance) in sorted(terminal.items()):
                 evidence = required_api(provenance.path, declared, catalog)
+                coverage = member_coverage(provenance.path, snapshots, catalog)
+                if {item.status for item in coverage} == {"present", "absent"}:
+                    absent = [
+                        item.snapshot for item in coverage if item.status == "absent"
+                    ]
+                    present = [
+                        item.snapshot["id"]
+                        for item in coverage
+                        if item.status == "present"
+                    ]
+                    diagnostics.append(
+                        self.diagnostic(
+                            f"Public RHAPI member 'rhapi.{'.'.join(provenance.path)}' "
+                            "varies between "
+                            f"{coverage[0].snapshot['channel']} snapshots of RHAPI "
+                            f"{declared[0]}.{declared[1]}; "
+                            "absent in "
+                            + ", ".join(item["id"] for item in absent)
+                            + ".",
+                            path=source.relative_path,
+                            **locate_attribute(source.source, node),
+                            help_text=(
+                                "Present in "
+                                + ", ".join(present)
+                                + ". No higher API minimum can express this "
+                                "difference. Provide a feature fallback. Absence "
+                                "does not establish deprecation or documented "
+                                "removal. Sources: "
+                                + ", ".join(item["source"] for item in absent)
+                            ),
+                        )
+                    )
+                    continue
                 if evidence is not None:
                     name = ".".join(provenance.path)
                     diagnostics.append(

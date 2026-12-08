@@ -4,6 +4,11 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ## Unreleased
 
+### RHAPI compatibility
+
+- Resolve every covered stable snapshot sharing an RHAPI version, distinguishing present, absent and unknown members. RH003 reports release-specific availability differences without inventing a higher API minimum or removal notice.
+- Require known signatures in every selected snapshot before RH004 reports an incompatible call; missing members and unknown signatures do not establish signature incompatibility.
+
 ### Breaking changes — planned for v4.0.0
 
 - The Action's `target` input has been removed. Remove `with.target` from workflows when upgrading. RH005 checks the manifest's declared RHAPI version by default; explicit runtime selection remains available through the CLI's `--target` flag or `RHFEST_TARGET`.
