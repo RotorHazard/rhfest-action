@@ -243,6 +243,67 @@ replacement is suggested only when the reviewed official removal notice names
 it explicitly. See [catalog maintenance](rhapi-catalog.md) for supported evidence
 formats and the current coverage.
 
+### RH006 — Delay calls in registered LED effect handlers
+
+Warn about resolved `time.sleep` and `gevent.sleep` calls directly inside a
+registered LED effect handler. RotorHazard requires `effect_delay(ms, args)` to
+allow clean effect termination; even a cooperative `gevent.sleep` bypasses this
+contract. The diagnostic recommends the supported helper, points to the exact
+call, and links to the pinned official documentation. It does not rewrite calls:
+sleep arguments use seconds, whereas `effect_delay` uses milliseconds and needs
+the handler's argument dictionary.
+
+The initial rule establishes this same-module chain from RH000's cached AST:
+
+1. An explicit import resolves `eventmanager.Evt.LED_INITIALIZE`.
+2. A proven `rhapi.events.on` call connects that event to a module-level callback.
+3. The callback's first positional argument supplies `args["register_fn"]`.
+4. That callable receives a resolved `led_event_manager.LEDEffect`, with an
+   explicit module-level handler function and required constructor arguments.
+
+For example:
+
+```python
+import time
+from eventmanager import Evt
+from led_event_manager import LEDEffect
+
+
+def blink(args):
+    time.sleep(0.1)  # RH006: consider effect_delay(100, args)
+
+
+def register_handlers(args):
+    args["register_fn"](LEDEffect("Blink", blink, {}))
+
+
+def initialize(rhapi):
+    rhapi.events.on(Evt.LED_INITIALIZE, register_handlers)
+```
+
+Explicit import aliases, simple local aliases, positional/keyword constructor
+arguments, and literal lists/tuples iterated for registration are supported.
+Reassignment, parameter/local shadowing, ambiguous branch bindings, and visible
+object mutations invalidate uncertain provenance. Multiple registrations of the
+same handler yield one finding per delay call, in deterministic source order.
+Nested files are discovered through the existing source context and analyzed
+independently. Unrelated background sleeps and unregistered functions do not
+produce RH006 findings.
+
+Analysis deliberately excludes imported handler implementations, nested
+closures, decorated/async handlers, lambda/generator bodies, arbitrary factory
+results (including `discover()`), and transitive helper calls. Complex
+`try`/`with`/`match` regions and asynchronous control flow are not analyzed;
+their uncertain bindings are invalidated. Thus a helper called by a registered
+handler can still contain an undetected sleep. This rule does not certify
+runtime behavior or prove which nonconstant conditions execute. It never imports
+plugin modules, executes source, or consults the RHAPI catalog.
+
+RH006 starts as a warning: findings do not fail validation. Normal selection
+controls apply, including `--select RH006` and `--ignore RH006`. Its maintenance
+boundary is the documented LED contract and the two explicitly documented delay
+functions, rather than a broad table of RotorHazard APIs.
+
 ## Diagnostic output
 
 Every diagnostic contains a stable code, severity, message, family, and optional

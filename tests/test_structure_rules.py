@@ -167,4 +167,5 @@ def test_successful_structure_discovers_context(
         "RH003",
         "RH004",
         "RH005",
+        "RH006",
     )

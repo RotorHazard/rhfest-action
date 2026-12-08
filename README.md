@@ -218,6 +218,19 @@ and RH004 keep checking the manifest minimum. Targets never download new data.
 Later removals do not invalidate old-version plugins by default. See the
 [RH005 rule](docs/rules.md#rh005--api-lifecycle-evidence) for evidence and coverage.
 
+### LED effect delays
+
+`RH006` warns about resolved `time.sleep` and `gevent.sleep` calls directly in
+statically registered LED effect handlers. It follows the documented
+`Evt.LED_INITIALIZE` / `register_fn` / `LEDEffect` chain and recommends
+`effect_delay(milliseconds, args)` without an automatic rewrite. Simple import
+aliases and literal effect lists are supported; factory results, imported
+handlers, and indirect helper calls remain outside the initial scope.
+Warnings do not fail validation, and `--ignore RH006` suppresses them. The rule
+uses cached source ASTs and works offline without catalog changes. See the
+[RH006 rule](docs/rules.md#rh006--delay-calls-in-registered-led-effect-handlers)
+for supported patterns and analysis limits.
+
 ### Run pre-commit checks
 
 As this repository uses the [pre-commit][pre-commit] framework, all changes
