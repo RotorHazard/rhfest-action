@@ -51,6 +51,8 @@ def run_rhfest(
             raise CompatibilityTargetError("Target RHAPI major requires review")
         target_snapshot = snapshot["id"]
     print(f"RHFest version: {RHFEST_VERSION}", file=active_reporter.stream)
+    if action_ref := os.getenv("GITHUB_ACTION_REF"):
+        print(f"Action reference: {action_ref}", file=active_reporter.stream)
     if selection.active:
         active_reporter.report_configuration(selection.summary)
     if target_snapshot is not None:

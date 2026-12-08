@@ -2,6 +2,13 @@
 
 This changelog highlights user-facing changes in RHFest. The complete list of merged pull requests remains available in the corresponding GitHub release.
 
+## Unreleased
+
+### Fixed
+
+- The GitHub Action now uses the published release image instead of rebuilding it on every run. SHA-pinned Actions report the release version and show the Action reference separately.
+- Release images are also tagged with the full release commit SHA. Only published release tags and their commit SHAs are supported as Action references; use a local Docker build for unreleased code. Existing older release refs keep their previous Dockerfile-based behavior.
+
 ## [3.3.0] - 2026-12-08
 
 ### Added

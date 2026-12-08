@@ -17,5 +17,26 @@ inputs:
     required: false
     default: ""
 runs:
-  using: "docker"
-  image: "Dockerfile"
+  using: "composite"
+  steps:
+    - name: Run the published RHFest image
+      shell: bash
+      env:
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+        GITHUB_ACTION_REF: ${{ github.action_ref }}
+        INPUT_SELECT: ${{ inputs.select }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_TARGET: ${{ inputs.target }}
+      run: |
+        docker run --rm --pull=always \
+          --volume "$GITHUB_WORKSPACE:/repo:ro" \
+          --workdir /repo \
+          --env GITHUB_ACTIONS \
+          --env GITHUB_ACTION_REF \
+          --env INPUT_SELECT \
+          --env INPUT_IGNORE \
+          --env INPUT_TARGET \
+          --env RHFEST_SELECT \
+          --env RHFEST_IGNORE \
+          --env RHFEST_TARGET \
+          "ghcr.io/${ACTION_REPOSITORY,,}:$GITHUB_ACTION_REF"

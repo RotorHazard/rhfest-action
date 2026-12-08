@@ -53,6 +53,12 @@ also available for users who prefer automatic compatible updates:
 
 Moving tags trade strict reproducibility for automatic updates.
 
+The Action pulls the published Docker image for the selected release tag or
+full commit SHA. Release images contain the version supplied by the release
+workflow, so logs show the release version and Action reference separately.
+Only published releases have images; unreleased commits and branch refs cannot
+be used as Action references. For local development, build the Dockerfile below.
+
 To adopt rule families incrementally or suppress a deliberate exception, pass
 the corresponding Action inputs:
 
