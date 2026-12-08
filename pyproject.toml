@@ -1,5 +1,5 @@
 [project]
-name = "rhfest-action"
+name = "rhfest"
 description = "RotorHazard plugin validation action"
 version = "3.3.0"
 readme = "README.md"

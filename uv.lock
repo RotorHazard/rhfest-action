@@ -342,7 +342,7 @@ wheels = [
 ]
 
 [[package]]
-name = "rhfest-action"
+name = "rhfest"
 version = "3.3.0"
 source = { editable = "." }
 default-groups = []

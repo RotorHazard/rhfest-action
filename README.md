@@ -75,20 +75,20 @@ the corresponding Action inputs:
 
 ## Standalone CLI
 
-RHFest's Python distribution is named `rhfest-action`; the installed command is
-`rhfest`. It requires Python 3.13 or newer. After a release is published to PyPI,
+The Python package and installed command are both named `rhfest`. It requires
+Python 3.13 or newer. After a release is published to PyPI,
 replace `X.Y.Z` with that release version in these examples.
 
 Run without a permanent installation using uv (which can provision Python):
 
 ```bash
-uvx --python 3.13 --from "rhfest-action==X.Y.Z" rhfest
+uvx --python 3.13 rhfest@X.Y.Z
 ```
 
 Or install using pipx and an available Python 3.13 interpreter:
 
 ```bash
-pipx install --python python3.13 "rhfest-action==X.Y.Z"
+pipx install --python python3.13 "rhfest==X.Y.Z"
 rhfest --version
 ```
 

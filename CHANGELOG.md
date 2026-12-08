@@ -6,7 +6,7 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ### Standalone package distribution
 
-RHFest releases can now publish the `rhfest-action` package to PyPI through Trusted Publishing. The `rhfest` command can be run with uvx or installed with pipx, using Python 3.13 or newer. The existing GitHub Action and pre-commit hook continue to use their selected source ref.
+RHFest releases can now publish the `rhfest` package to PyPI through Trusted Publishing. The `rhfest` command can be run with uvx or installed with pipx, using Python 3.13 or newer. The existing GitHub Action and pre-commit hook continue to use their selected source ref.
 
 ### Consistent version reporting
 

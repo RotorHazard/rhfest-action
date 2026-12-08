@@ -5,7 +5,7 @@ from typing import Final
 
 PLUGIN_DIR: Final[str] = "custom_plugins"
 MANIFEST_FILE: Final[str] = "manifest.json"
-RHFEST_VERSION: Final[str] = f"v{version('rhfest-action')}"
+RHFEST_VERSION: Final[str] = f"v{version('rhfest')}"
 
 # Manifest checks
 PYPI_PACKAGE_REGEX = (

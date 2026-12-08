@@ -33,9 +33,9 @@ Publish the GitHub release as `vX.Y.Z` from the commit containing all release pr
 
 The existing `Release` workflow (`.github/workflows/publish.yaml`) runs on `release: published`. Its PyPI job verifies that the release tag is exactly `v` followed by the package version, builds the wheel and sdist, verifies the installed wheel and bundled catalog, and publishes through Trusted Publishing. Use canonical package versions in release tags, including prereleases (for example `v3.4.0rc1`). Do not rewrite the version during publication.
 
-PyPI setup is a one-time account-side step. Keep the existing distribution name `rhfest-action` and console command `rhfest`. Register a pending Trusted Publisher at https://pypi.org/manage/account/publishing/ with these fields:
+PyPI setup is a one-time account-side step. The distribution and console command are both named `rhfest`. Register a pending Trusted Publisher at https://pypi.org/manage/account/publishing/ with these fields:
 
-- PyPI project name: `rhfest-action`
+- PyPI project name: `rhfest`
 - GitHub owner: `RotorHazard`
 - Repository: `rhfest-action`
 - Workflow filename: `publish.yaml`
@@ -45,4 +45,4 @@ Create the matching GitHub environment `release` before the first publication. T
 
 The same workflow independently builds the Docker image using the package version in the tagged source and publishes it to GHCR. For stable releases it also updates the moving image and Action tags, such as `v3` and `v3.4`.
 
-Verify both publication jobs succeed. Run `uvx --python 3.13 --from "rhfest-action==X.Y.Z" rhfest --version` and `docker run --rm ghcr.io/rotorhazard/rhfest-action:vX.Y.Z --version` to confirm the published versions before considering the release complete. If one publication job fails, retry that failed job rather than rerunning a successful immutable PyPI upload.
+Verify both publication jobs succeed. Run `uvx --python 3.13 rhfest@X.Y.Z --version` and `docker run --rm ghcr.io/rotorhazard/rhfest-action:vX.Y.Z --version` to confirm the published versions before considering the release complete. If one publication job fails, retry that failed job rather than rerunning a successful immutable PyPI upload.
