@@ -3,7 +3,9 @@
   "timezone": "Europe/Amsterdam",
   "schedule": ["before 6am every weekday"],
   "rebaseWhen": "behind-base-branch",
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "labels": ["dependencies"],
   "lockFileMaintenance": {
     "enabled": true,
