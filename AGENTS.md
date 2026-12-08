@@ -1,6 +1,6 @@
 # RHFest
 
-RHFest is a Python CLI used by a Docker-based GitHub Action and pre-commit hook. Both integrations build the Dockerfile at the selected source ref and install the same package. Keep release preparation explicit and simple; the publish workflow builds the version already recorded in the source.
+RHFest is a Python CLI used by a native composite GitHub Action and a Docker-based pre-commit hook. Both integrations install the package from their selected source ref. The Action uses uv, its own lockfile and a temporary environment; the hook currently builds the Dockerfile. Keep release preparation explicit and simple; the publish workflow builds the version already recorded in the source.
 
 ## Release preparation
 
@@ -9,7 +9,7 @@ For a release `X.Y.Z`, update these files together in the release PR, before cre
 1. Run `uv version --no-sync X.Y.Z` to update `[project].version` in `pyproject.toml` and the project version in `uv.lock`. Use the real release version, without a leading `v`.
 2. Finalize the user-facing changes in `CHANGELOG.md` under the new version and release date. Update the comparison links at the bottom, including the `Unreleased` baseline. Preserve historical release entries and version references.
 
-Check that the package version, lockfile version, changelog version and intended GitHub release tag (`vX.Y.Z`) agree. The integration files need no per-release changes: keep `image: "Dockerfile"` in `action.yml` and `language: docker` with `entry: rhfest` in `.pre-commit-hooks.yaml`. Do not introduce a separate version constant, runtime version lookup or release-time version override.
+Check that the package version, lockfile version, changelog version and intended GitHub release tag (`vX.Y.Z`) agree. The integration files need no per-release changes: the Action installs its selected source with the frozen lockfile, and the hook currently uses `language: docker` with `entry: rhfest`. Do not replace source-pinned execution with the latest package from PyPI, or introduce a separate version constant, runtime version lookup or release-time version override.
 
 ## Release checks
 

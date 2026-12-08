@@ -4,13 +4,17 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ## Unreleased
 
+### Native GitHub Action
+
+The GitHub Action now runs the Python package directly through uv instead of building a Docker image. Existing workflow references and inputs remain valid. The Action provisions Python itself, uses the selected source ref and lockfile, and validates the caller's repository in a separate environment. The pre-commit hook remains Docker-based for now.
+
 ### Standalone package distribution
 
 RHFest releases can now publish the `rhfest` package to PyPI through Trusted Publishing. The `rhfest` command can be run with uvx or installed with pipx, using Python 3.13 or newer. The existing GitHub Action and pre-commit hook continue to use their selected source ref.
 
 ### Consistent version reporting
 
-The Docker Action, pre-commit hook, local CLI and published Docker image now install the same Python package and report its package version. SHA-pinned Actions show the Action reference separately instead of using it as the version. The Docker Action continues to build the selected source ref.
+The Action, pre-commit hook, local CLI and published Docker image now install the same Python package and report its package version. SHA-pinned Actions report the release version instead of using the commit hash as the version. The Action continues to run its selected source ref.
 
 The package version is now part of normal release preparation alongside the changelog. Version detection no longer depends on the `RHFEST_VERSION` environment variable or Docker build argument.
 

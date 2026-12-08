@@ -53,9 +53,15 @@ also available for users who prefer automatic compatible updates:
 
 Moving tags trade strict reproducibility for automatic updates.
 
-RHFest reports its installed Python package version. SHA-pinned Actions also
-show the selected Action reference separately. The Docker Action and pre-commit
-hook build and install the source at the selected ref, just like local builds.
+RHFest reports its installed Python package version. The Action provisions Python
+3.15 through uv and installs the source at the selected ref using its lockfile;
+it does not require Docker or a PyPI release. Your workflow and inputs stay the
+same. Validation uses a separate environment under the runner's temporary
+directory and checks the caller's repository without syncing its Python
+environment. uv's download cache is keyed on the Action's own lockfile.
+
+The supported runner is GitHub-hosted Ubuntu. The pre-commit hook currently
+still builds the selected source through Docker.
 
 During release preparation, run `uv version --no-sync X.Y.Z` and include the
 updated `pyproject.toml` and `uv.lock` with the changelog. Use the same version
