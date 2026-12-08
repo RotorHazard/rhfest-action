@@ -15,7 +15,7 @@ A reusable GitHub Action that validates the repository structure and `manifest.j
   - 🌳 Uses reusable AST analysis instead of text matching
 - 🚨 GitHub Action annotations for validation errors
 - ⚠️ Warning diagnostics that do not fail validation
-- 🐳 Docker image for local testing (manual or pre-commit)
+- 🪝 Native Python pre-commit hook
 - 📋 Validates for example:
   - **domain** format (e.g., lowercase letters, numbers, underscores)
   - **version** [semver](https://semver.org) format (e.g., `X.Y.Z`)
@@ -60,8 +60,8 @@ same. Validation uses a separate environment under the runner's temporary
 directory and checks the caller's repository without syncing its Python
 environment. uv's download cache is keyed on the Action's own lockfile.
 
-The supported runner is GitHub-hosted Ubuntu. The pre-commit hook currently
-still builds the selected source through Docker.
+The supported runner is GitHub-hosted Ubuntu. The pre-commit hook uses a
+separate Python environment managed by pre-commit.
 
 During release preparation, run `uv version --no-sync X.Y.Z` and include the
 updated `pyproject.toml` and `uv.lock` with the changelog. Use the same version
@@ -103,16 +103,31 @@ environment settings and exit statuses apply to the CLI and integrations.
 
 ## Pre-commit
 
-RHFest is also available as an official Docker-based pre-commit hook. Pin the
-hook to an exact release for reproducible checks:
+RHFest provides a standard Python pre-commit hook. Install Python 3.13 or newer
+and run pre-commit with that interpreter; Docker is not required. Pre-commit
+installs RHFest from the selected Git ref in its own isolated environment.
+
+Replace `vX.Y.Z` below with a release containing the Python hook. Earlier
+releases retain their Docker hook; update `rev` deliberately when migrating.
+The repository URL, hook ID, stages and arguments stay the same:
 
 ```yaml
 repos:
   - repo: https://github.com/RotorHazard/rhfest-action
-    rev: v3.2.2
+    rev: vX.Y.Z
     hooks:
       - id: rhfest
 ```
+
+If pre-commit runs on an older Python, install a supported interpreter and add
+`language_version: python3.13` under `id: rhfest` (or choose another installed
+Python 3.13+ version). See [pre-commit's interpreter selection](https://pre-commit.com/#overriding-language-version).
+The hook's interpreter is independent of the Python version running RotorHazard.
+
+The Git ref pins RHFest's source. Dependencies are resolved with pip from
+`pyproject.toml` when pre-commit creates the environment; this does not use
+`uv.lock` or freeze dependency versions. The environment is reused for later
+runs. Existing selector arguments and `RHFEST_*` settings continue to apply.
 
 ## Test plugin locally
 
