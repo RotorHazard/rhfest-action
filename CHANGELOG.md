@@ -6,6 +6,8 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ### RHAPI compatibility
 
+- Extract signatures through the verified upstream `callWithDatabaseWrapper` implementation, preserving method binding and argument categories. Regenerate the bundled catalog from the existing snapshot pins; changed or unknown decorators remain unresolved.
+
 - Resolve every covered stable snapshot sharing an RHAPI version, distinguishing present, absent and unknown members. RH003 reports release-specific availability differences without inventing a higher API minimum or removal notice.
 - Require known signatures in every selected snapshot before RH004 reports an incompatible call; missing members and unknown signatures do not establish signature incompatibility.
 

@@ -199,10 +199,19 @@ covered API versions within a reviewed API major. Stable snapshots take
 precedence over prereleases, then development snapshots. If multiple signatures
 exist for the same selected API/channel, accepting any known signature prevents
 a finding. Every selected snapshot must contain the member with a known
-signature before RH004 can warn. A missing member, unknown/decorated signature,
+signature before RH004 can warn. A missing member, unknown decorator signature,
 or callable property prevents a signature finding; a signature observed in one
 release is not extrapolated to another. RH004 does not extrapolate a signature
 from a neighboring API minor.
+
+The bundled signatures include methods decorated with the verified upstream
+`callWithDatabaseWrapper` implementation. Its full AST must match the reviewed
+forwarding code in that snapshot, with unambiguous decorator/import bindings.
+The extractor preserves the wrapped method's argument categories and strips an
+instance/class receiver once. Unknown or changed wrappers and unsupported
+descriptor ordering remain unresolved; the decorator name alone is not proof.
+See [verified forwarding decorators](rhapi-catalog.md#verified-forwarding-decorators)
+for the supported combinations and immutable source references.
 
 Calls protected by RH003's recognized feature/version guards or explicit
 `AttributeError`/`TypeError` fallback regions are excluded conservatively. Dynamic

@@ -1,0 +1,13 @@
+# Reviewed excerpt from RotorHazard/RotorHazard src/server/RHAPI.py:
+# v4.2.0: ba713ed2994912184836862bebc24621dd600b5c
+# v4.5.2: d7f650928903517cfdb41fdc5fa861db183eca0f
+import functools
+
+# Wrapper to be used as a decorator on API functions that do database calls,
+#  so the database session is cleaned up on exit (prevents DB-file handles left open).
+def callWithDatabaseWrapper(func):
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        with self._racecontext.rhdata.get_db_session_handle():  # make sure DB session/connection is cleaned up
+            return func(self, *args, **kwargs)
+    return wrapper
