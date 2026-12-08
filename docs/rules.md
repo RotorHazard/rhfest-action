@@ -164,7 +164,15 @@ Only API versions observed in the bundled catalog and explicitly reviewed API
 majors are compared. Unknown members/versions and missing or invalid manifest
 requirements do not yield an invented minimum. A member present in an older
 release but removed later is not a newer-introduction finding; signature changes
-and verified deprecations/removals belong to separate follow-up rules.
+and verified deprecations/removals belong to RH004 and RH005.
+
+When the selected snapshots sharing the declared API version disagree on member
+availability, RH003 lists the exact snapshots where it is present and absent.
+It does not invent a higher API minimum or label absence as documented removal.
+A feature fallback can accommodate these release differences. It considers all
+stable snapshots for the exact API, falling back to prereleases and then
+development observations only when that API has no higher-priority channel.
+Unknown paths and uncovered API versions produce no availability warning.
 
 Development and prerelease observations are identified explicitly in diagnostics.
 A member observed only on development does not become part of a stable contract
@@ -190,8 +198,11 @@ RH003, including simple local aliases to bound methods. It compares only exact,
 covered API versions within a reviewed API major. Stable snapshots take
 precedence over prereleases, then development snapshots. If multiple signatures
 exist for the same selected API/channel, accepting any known signature prevents
-a finding. An unknown/decorated signature also prevents a finding. RH004 does
-not extrapolate a signature from a neighboring API minor.
+a finding. Every selected snapshot must contain the member with a known
+signature before RH004 can warn. A missing member, unknown/decorated signature,
+or callable property prevents a signature finding; a signature observed in one
+release is not extrapolated to another. RH004 does not extrapolate a signature
+from a neighboring API minor.
 
 Calls protected by RH003's recognized feature/version guards or explicit
 `AttributeError`/`TypeError` fallback regions are excluded conservatively. Dynamic

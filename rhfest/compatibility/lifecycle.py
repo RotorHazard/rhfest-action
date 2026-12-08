@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 
 from rhfest.compatibility.catalog import (
-    CHANNEL_PRIORITY,
     SUPPORTED_API_MAJORS,
+    api_snapshots,
     parse_api_version,
 )
+from rhfest.compatibility.resolver import member_coverage
 
 
 class CompatibilityTargetError(ValueError):
@@ -54,32 +55,14 @@ def lifecycle_evidence(
         ):
             return None
     elif declared is not None:
-        snapshots = [
-            snapshot
-            for snapshot in catalog["snapshots"]
-            if parse_api_version(snapshot["api_version"]) == declared
-        ]
-        if snapshots:
-            priority = min(CHANNEL_PRIORITY[item["channel"]] for item in snapshots)
-            snapshots = [
-                item
-                for item in snapshots
-                if CHANNEL_PRIORITY[item["channel"]] == priority
-            ]
+        snapshots = api_snapshots(declared, catalog)
     else:
         return None
     member = ".".join(path)
     results = []
-    variants = catalog["members"].get(member, [])
-    for snapshot in snapshots:
-        definition = next(
-            (
-                variant["definition"]
-                for variant in variants
-                if snapshot["id"] in variant["snapshots"]
-            ),
-            None,
-        )
+    for coverage in member_coverage(path, tuple(snapshots), catalog):
+        snapshot = coverage.snapshot
+        definition = coverage.definition
         if definition is not None and "deprecation" in definition:
             marker = definition["deprecation"]
             results.append(

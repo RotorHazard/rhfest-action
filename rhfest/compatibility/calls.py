@@ -4,11 +4,8 @@ import ast
 import inspect
 from dataclasses import dataclass
 
-from rhfest.compatibility.catalog import (
-    CHANNEL_PRIORITY,
-    SUPPORTED_API_MAJORS,
-    parse_api_version,
-)
+from rhfest.compatibility.catalog import SUPPORTED_API_MAJORS, api_snapshots
+from rhfest.compatibility.resolver import member_coverage
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,33 +91,19 @@ def incompatible_call(
         or any(keyword.arg is None for keyword in call.keywords)
     ):
         return None
-    snapshots = {
-        item["id"]: item
-        for item in catalog["snapshots"]
-        if parse_api_version(item["api_version"]) == declared
-    }
-    if not snapshots:
+    coverage = member_coverage(path, api_snapshots(declared, catalog), catalog)
+    if not coverage or any(item.status != "present" for item in coverage):
+        # Absence is not a signature, and unknown coverage is not proof.
         return None
-    priority = min(CHANNEL_PRIORITY[item["channel"]] for item in snapshots.values())
-    targets = {
-        identity: item
-        for identity, item in snapshots.items()
-        if CHANNEL_PRIORITY[item["channel"]] == priority
-    }
     rejected = []
-    for variant in catalog["members"].get(".".join(path), []):
-        identities = [
-            identity for identity in variant["snapshots"] if identity in targets
-        ]
-        if not identities:
-            continue
-        signature = bound_signature(variant["definition"])
+    for item in coverage:
+        signature = bound_signature(item.definition)
         if signature is None:
             return None
         error = binding_error(call, signature)
         if error is None:
             return None
-        rejected.append((error, targets[identities[0]], signature))
+        rejected.append((error, item.snapshot, signature))
     if not rejected:
         # Member introductions are RH003's responsibility.
         return None
@@ -130,6 +113,9 @@ def incompatible_call(
         node,
         evidence,
         tuple(
-            str(signature).replace("=Ellipsis", "=...") for _, _, signature in rejected
+            dict.fromkeys(
+                str(signature).replace("=Ellipsis", "=...")
+                for _, _, signature in rejected
+            )
         ),
     )
