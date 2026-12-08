@@ -133,12 +133,12 @@ def test_bundled_real_api_history() -> None:
     catalog = load_catalog()
     evidence = required_api(("db", "pilotrun_alter"), (1, 2), catalog)
     assert evidence["api_version"] == "1.7"
-    assert evidence["tag"] == "v4.5.1"
+    assert evidence["ref"] == "v4.5.1"
     assert evidence["commit"] in evidence["source"]
     assert required_api(("db", "pilotrun_alter"), (1, 7), catalog) is None
     assert required_api(("db", "pilotrun_alter"), (1, 6), catalog) is None
-    assert len({release["tag"] for release in catalog["releases"]}) == len(
-        catalog["releases"]
+    assert len({release["id"] for release in catalog["snapshots"]}) == len(
+        catalog["snapshots"]
     )
 
 
@@ -157,9 +157,9 @@ def test_catalog_schema_and_provenance_validation(mutation: str) -> None:
     elif mutation == "source":
         catalog["source_path"] = "different.py"
     elif mutation == "release":
-        catalog["releases"][0]["commit"] = "main"
+        catalog["snapshots"][0]["commit"] = "main"
     else:
-        catalog["members"]["db.pilots"][0]["releases"] = ["v99.0.0"]
+        catalog["members"]["db.pilots"][0]["snapshots"] = ["v99.0.0"]
     with pytest.raises(ValueError, match="RHAPI"):
         validate_catalog(catalog)
 
@@ -216,14 +216,35 @@ def test_published_releases_are_paginated_and_pinned(
             return self.data
 
     def get(_url: str, **kwargs: Any) -> Response:
+        if not _url.endswith("/releases"):
+            return Response({"default_branch": "main"})
         page = kwargs["params"]["page"]
         pages.append(page)
         return Response([draft] * 100 if page == 1 else [stable])
 
     monkeypatch.setattr(update.requests, "get", get)
-    refs = "b" * 40 + "\trefs/tags/v4.2.0\n" + "a" * 40 + "\trefs/tags/v4.2.0^{}\n"
-    monkeypatch.setattr(update, "git", lambda *_: refs)
-    assert update.official_releases(tmp_path) == [{"tag": "v4.2.0", "commit": "a" * 40}]
+    refs = (
+        "b" * 40
+        + "\trefs/tags/v4.2.0\n"
+        + "a" * 40
+        + "\trefs/tags/v4.2.0^{}\n"
+        + "c" * 40
+        + "\trefs/heads/main\n"
+    )
+    monkeypatch.setattr(
+        update,
+        "git",
+        lambda _repository, command, *_: "d" * 40 if command == "log" else refs,
+    )
+    assert update.official_snapshots(tmp_path) == [
+        {"id": "v4.2.0", "ref": "v4.2.0", "channel": "stable", "commit": "a" * 40},
+        {
+            "id": "development:" + "d" * 40,
+            "ref": "main",
+            "channel": "development",
+            "commit": "d" * 40,
+        },
+    ]
     assert pages == [1, 2]
 
 
@@ -323,3 +344,132 @@ def test_satisfied_and_uncovered_manifests(
     )
     result = ValidationEngine().run(ValidationContext(root))
     assert not any(item.code == "RH003" for item in result.diagnostics)
+
+
+def development_snapshot(
+    minor: int, method: str = "", commit: str = "b"
+) -> tuple[dict, str]:
+    """Represent an immutable observation on an official development branch."""
+    provenance, source = snapshot("main", upstream(minor, method))
+    provenance.pop("tag")
+    provenance.update(
+        id="development:" + commit * 40,
+        ref="main",
+        channel="development",
+        commit=commit * 40,
+        source="https://github.com/RotorHazard/RotorHazard/blob/"
+        f"{commit * 40}/src/server/RHAPI.py",
+    )
+    return provenance, source
+
+
+def test_development_history_does_not_lower_published_minimum() -> None:
+    """An upstream version bump at release must preserve the stable contract."""
+    method = "    def new(self): pass\n"
+    catalog = build_catalog(
+        [
+            snapshot("v4.2.0", upstream(2)),
+            development_snapshot(2, method),
+            snapshot("v4.3.0", upstream(3, method)),
+        ]
+    )
+    validate_catalog(catalog)
+    evidence = required_api(("db", "new"), (1, 2), catalog)
+    assert evidence["api_version"] == "1.3"
+    assert evidence["channel"] == "stable"
+    assert required_api(("db", "new"), (1, 3), catalog) is None
+
+
+def test_development_only_member_is_not_treated_as_published() -> None:
+    """Identical API numbers do not make unpublished members part of a release."""
+    catalog = build_catalog(
+        [
+            snapshot("v4.2.0", upstream(2)),
+            development_snapshot(2, "    def new(self): pass\n"),
+        ]
+    )
+    assert required_api(("db", "new"), (1, 2), catalog)["channel"] == "development"
+
+
+def test_older_development_target_survives_later_version_bump() -> None:
+    """Retained observations prevent false warnings for known development APIs."""
+    method = "    def new(self): pass\n"
+    catalog = build_catalog(
+        [
+            snapshot("v4.2.0", upstream(2)),
+            development_snapshot(13, method),
+            development_snapshot(14, method, "c"),
+        ]
+    )
+    assert required_api(("db", "new"), (1, 13), catalog) is None
+    assert required_api(("db", "new"), (1, 2), catalog)["api_version"] == "1.13"
+
+
+def test_prerelease_evidence_is_qualified() -> None:
+    """Published prereleases retain their channel instead of becoming stable."""
+    provenance, source = snapshot(
+        "v4.3.0-beta.1", upstream(3, "    def new(self): pass\n")
+    )
+    provenance["channel"] = "prerelease"
+    catalog = build_catalog([snapshot("v4.2.0", upstream(2)), (provenance, source)])
+    assert required_api(("db", "new"), (1, 2), catalog)["channel"] == "prerelease"
+
+
+def test_refresh_retains_unique_development_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Refresh appends observations without duplicating pins or losing old ones."""
+    previous = build_catalog([development_snapshot(13)])
+    current = [development_snapshot(14, commit="c")[0]]
+    monkeypatch.setattr(update, "official_snapshots", lambda _: current)
+    pins = update.refresh_pins(tmp_path, previous)
+    assert [pin["commit"] for pin in pins] == ["c" * 40, "b" * 40]
+    assert (
+        update.refresh_pins(tmp_path, {"schema_version": 2, "snapshots": pins}) == pins
+    )
+
+
+def test_schema_migration_is_explicit() -> None:
+    """Old releases migrate without inventing development or future schemas."""
+    assert update.snapshot_pins(
+        {"schema_version": 1, "releases": [{"tag": "v4.2.0", "commit": "a" * 40}]}
+    ) == [{"id": "v4.2.0", "ref": "v4.2.0", "channel": "stable", "commit": "a" * 40}]
+    with pytest.raises(ValueError, match="migration"):
+        update.snapshot_pins({"schema_version": 99})
+
+
+def test_bundled_development_api_has_observed_members() -> None:
+    """The real development API is covered without guessing a release number."""
+    catalog = load_catalog()
+    dev = [item for item in catalog["snapshots"] if item["channel"] == "development"]
+    assert any(item["api_version"] == "1.13" for item in dev)
+    assert required_api(("db", "pilotrun_alter"), (1, 13), catalog) is None
+
+
+@pytest.mark.parametrize("channel", ["development", "prerelease"])
+def test_unpublished_contract_diagnostic_is_explicit(
+    repository_factory: Callable[[dict[str, Any], str], Path],
+    valid_manifest: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    channel: str,
+) -> None:
+    """Warnings distinguish observed development APIs from stable requirements."""
+    method = "    def new(self): pass\n"
+    if channel == "development":
+        newer = development_snapshot(13, method)
+    else:
+        provenance, source = snapshot("v4.6.0-beta.1", upstream(13, method))
+        provenance["channel"] = channel
+        newer = provenance, source
+    catalog = build_catalog([snapshot("v4.2.0", upstream(2)), newer])
+    monkeypatch.setattr("rhfest.compatibility.rules.load_catalog", lambda: catalog)
+    root = repository_factory(valid_manifest)
+    (root / "custom_plugins/example/__init__.py").write_text(
+        "def initialize(rhapi):\n    rhapi.db.new()\n"
+    )
+    result = ValidationEngine().run(ValidationContext(root))
+    assert result.exit_code == 0
+    assert len(result.diagnostics) == 1
+    assert f"{channel} snapshot" in result.diagnostics[0].message
+    assert "1.13" in result.diagnostics[0].message
+    assert "requires RHAPI" not in result.diagnostics[0].message

@@ -7,7 +7,8 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Any
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+CHANNEL_PRIORITY = {"stable": 0, "prerelease": 1, "development": 2}
 REPOSITORY = "RotorHazard/RotorHazard"
 SOURCE_PATH = "src/server/RHAPI.py"
 SUPPORTED_API_MAJORS = frozenset({1})
@@ -188,30 +189,36 @@ def literal_api_version(tree: ast.Module) -> str:
 
 def build_catalog(snapshots: list[tuple[dict, str]]) -> dict:
     """Group identical definitions while preserving each release's availability."""
-    releases = []
+    snapshots_data = []
     members: dict[str, list[dict]] = {}
     for provenance, source in snapshots:
         try:
             version, definitions = extract_api(source)
         except (ValueError, TypeError, SyntaxError) as err:
-            msg = f"Cannot extract {provenance['tag']}: {err}"
+            msg = (
+                f"Cannot extract {provenance.get('ref', provenance.get('tag'))}: {err}"
+            )
             raise ValueError(msg) from err
-        release = {**provenance, "api_version": version}
-        releases.append(release)
+        ref = provenance.get("ref", provenance.get("tag"))
+        channel = provenance.get("channel", "stable")
+        identity = provenance.get("id", ref)
+        snapshot = {key: value for key, value in provenance.items() if key != "tag"}
+        snapshot.update(id=identity, ref=ref, channel=channel, api_version=version)
+        snapshots_data.append(snapshot)
         for path, definition in definitions.items():
             variants = members.setdefault(path, [])
             variant = next(
                 (item for item in variants if item["definition"] == definition), None
             )
             if variant is None:
-                variant = {"definition": definition, "releases": []}
+                variant = {"definition": definition, "snapshots": []}
                 variants.append(variant)
-            variant["releases"].append(release["tag"])
+            variant["snapshots"].append(snapshot["id"])
     return {
         "schema_version": SCHEMA_VERSION,
         "repository": REPOSITORY,
         "source_path": SOURCE_PATH,
-        "releases": releases,
+        "snapshots": snapshots_data,
         "members": dict(sorted(members.items())),
     }
 
@@ -219,7 +226,7 @@ def build_catalog(snapshots: list[tuple[dict, str]]) -> dict:
 def render_catalog(catalog: dict) -> str:
     """Keep generated member variants on single lines for reviewable diffs."""
     header = {key: value for key, value in catalog.items() if key != "members"}
-    lines = json.dumps(header, indent=2).splitlines()[:-1]
+    lines = json.dumps(header, indent=2, sort_keys=True).splitlines()[:-1]
     lines[-1] += ","
     lines.append('  "members": {')
     entries = [
@@ -251,45 +258,63 @@ def validate_catalog(catalog: dict) -> None:
         or catalog.get("source_path") != SOURCE_PATH
     ):
         raise ValueError("Unsupported RHAPI catalog schema or source")
-    releases = catalog.get("releases")
+    snapshots = catalog.get("snapshots")
     members = catalog.get("members")
     if (
-        not isinstance(releases, list)
-        or not releases
+        not isinstance(snapshots, list)
+        or not snapshots
         or not isinstance(members, dict)
         or not members
     ):
-        raise ValueError("RHAPI catalog needs release and member coverage")
-    tags = set()
-    for release in releases:
-        tag = release.get("tag", "")
-        commit = release.get("commit", "")
-        if (
-            re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+", tag) is None
-            or tag in tags
-            or re.fullmatch(r"[0-9a-f]{40}", commit) is None
-            or re.fullmatch(r"[0-9a-f]{64}", release.get("sha256", "")) is None
-            or parse_api_version(release.get("api_version")) is None
-            or release.get("source")
-            != f"https://github.com/{REPOSITORY}/blob/{commit}/{SOURCE_PATH}"
-        ):
-            raise ValueError("Invalid RHAPI release provenance")
-        tags.add(tag)
+        raise ValueError("RHAPI catalog needs snapshot and member coverage")
+    identities = set()
+    for snapshot in snapshots:
+        validate_snapshot(snapshot)
+        if snapshot["id"] in identities:
+            raise ValueError("Duplicate RHAPI snapshot identity")
+        identities.add(snapshot["id"])
     for variants in members.values():
         seen = set()
         if not isinstance(variants, list) or not variants:
             raise ValueError("RHAPI member variants must be a nonempty list")
         for variant in variants:
-            references = variant.get("releases", [])
+            references = variant.get("snapshots", [])
             definition = variant.get("definition", {})
             if (
                 definition.get("kind") not in {"method", "property", "attribute"}
                 or not references
-                or not set(references) <= tags
+                or not set(references) <= identities
                 or seen.intersection(references)
             ):
                 raise ValueError("Invalid RHAPI member availability")
             seen.update(references)
+
+
+def validate_snapshot(snapshot: dict) -> None:
+    """Validate channels separately from immutable source identity."""
+    commit = snapshot.get("commit", "")
+    channel = snapshot.get("channel")
+    ref = snapshot.get("ref")
+    if (
+        channel not in CHANNEL_PRIORITY
+        or not isinstance(ref, str)
+        or not ref
+        or re.fullmatch(r"[0-9a-f]{40}", commit) is None
+        or re.fullmatch(r"[0-9a-f]{64}", snapshot.get("sha256", "")) is None
+        or parse_api_version(snapshot.get("api_version")) is None
+        or snapshot.get("source")
+        != f"https://github.com/{REPOSITORY}/blob/{commit}/{SOURCE_PATH}"
+    ):
+        raise ValueError("Invalid RHAPI snapshot provenance")
+    if channel == "development":
+        if snapshot.get("id") != f"development:{commit}":
+            raise ValueError("Development snapshots must use immutable identities")
+    elif (
+        snapshot.get("id") != ref
+        or re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", ref) is None
+        or (channel == "stable" and "-" in ref)
+    ):
+        raise ValueError("Invalid published RHAPI snapshot reference")
 
 
 def required_api(
@@ -298,22 +323,39 @@ def required_api(
     """Return evidence of newer introduction only within covered, reviewed APIs."""
     if declared[0] not in SUPPORTED_API_MAJORS:
         return None
-    releases = {release["tag"]: release for release in catalog["releases"]}
+    snapshots = {snapshot["id"]: snapshot for snapshot in catalog["snapshots"]}
     if not any(
-        parse_api_version(release["api_version"]) == declared
-        for release in releases.values()
+        parse_api_version(snapshot["api_version"]) == declared
+        for snapshot in snapshots.values()
     ):
         return None
     variants = catalog["members"].get(".".join(path), [])
     available = [
-        releases[tag]
+        snapshots[identity]
         for variant in variants
-        for tag in variant["releases"]
-        if parse_api_version(releases[tag]["api_version"])[0] == declared[0]
+        for identity in variant["snapshots"]
+        if parse_api_version(snapshots[identity]["api_version"])[0] == declared[0]
     ]
     if not available:
         return None
-    earliest = min(
-        available, key=lambda release: parse_api_version(release["api_version"])
+    # Published contracts take precedence over historical development constants:
+    # upstream may add a method before incrementing its API version for release.
+    published = [
+        snapshot for snapshot in available if snapshot["channel"] != "development"
+    ]
+    declared_published = any(
+        parse_api_version(snapshot["api_version"]) == declared
+        and snapshot["channel"] != "development"
+        for snapshot in snapshots.values()
     )
+    pool = (published or available) if declared_published else available
+    earliest = min(
+        pool,
+        key=lambda snapshot: (
+            parse_api_version(snapshot["api_version"]),
+            CHANNEL_PRIORITY[snapshot["channel"]],
+        ),
+    )
+    if declared_published and not published:
+        return earliest
     return earliest if parse_api_version(earliest["api_version"]) > declared else None

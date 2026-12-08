@@ -183,7 +183,8 @@ behavior, diagnostic formats, analysis limits, and instructions for adding a rul
 
 `RH003` warns when a statically established public RHAPI member was introduced
 after the plugin's declared `required_rhapi_version`. It uses a bundled,
-versioned catalog of official RotorHazard releases and never downloads or
+versioned catalog of official stable releases, prereleases, and pinned
+development snapshots, and never downloads or
 executes upstream code during validation. Warnings do not fail existing builds;
 `--ignore RH003` suppresses them through the normal rule-selection controls.
 
@@ -193,7 +194,7 @@ excluded conservatively. Dynamic access, arbitrary call results, object fields,
 closures, unknown API versions, and unreviewed API majors are not proof of
 compatibility. RHFest does not rewrite the manifest or certify that a plugin
 works at runtime. See [catalog maintenance](docs/rhapi-catalog.md) for coverage,
-source provenance, reproducible updates, and the follow-up rules.
+source provenance, reproducible updates, weekly draft PRs, and the follow-up rules.
 
 ### Run pre-commit checks
 

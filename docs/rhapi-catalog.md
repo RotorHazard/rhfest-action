@@ -7,9 +7,12 @@ pre-commit runs do not contact GitHub or execute RotorHazard code.
 
 ## Data and coverage
 
-Each covered semantic stable RotorHazard release records its tag, immutable
-upstream commit, RHAPI major/minor, SHA-256 of the UTF-8 source, and immutable
-source URL. Public root and namespace members retain per-release availability.
+Schema 2 stores stable releases, prereleases, and official default-branch
+observations as distinct snapshots. Each snapshot records its channel, ref,
+immutable upstream commit, RHAPI major/minor, SHA-256 of the UTF-8 source, and immutable
+source URL. Public root and namespace members retain per-snapshot availability.
+Development identities contain the commit SHA, so later refreshes retain older
+observations instead of rewriting their evidence.
 Identical definitions are grouped to keep generated diffs reviewable. Method
 definitions include parameter names, positional/keyword categories, required
 parameters, and variadic flags. Properties and attributes are distinguished from
@@ -17,8 +20,10 @@ methods. Arbitrary decorators yield an unknown signature; they are not assumed
 to preserve the wrapped function's call contract.
 
 The catalog covers public definitions and explicit namespace construction in
-`src/server/RHAPI.py` from semantic stable releases starting with RotorHazard
-4.0.0. It does not claim coverage of private internals, dynamically created
+`src/server/RHAPI.py` from semantic published releases starting with RotorHazard
+4.0.0 and the official development branch. Early 4.0.0 prereleases predate the
+supported versioned API and are excluded. It does not claim coverage of private
+internals, dynamically created
 members, external namespace implementations, arbitrary object attributes,
 events, enumeration values, or behavior. Structural changes and unknown
 inheritance require an extractor review rather than silently dropping a
@@ -33,7 +38,13 @@ by extrapolation.
 Different RotorHazard releases can expose the same RHAPI version. The catalog
 keeps those snapshots distinct. RH003 compares API minima only: an API member
 added without an API version increment cannot be assigned a higher API minimum
-reliably, and absence from a snapshot alone is not evidence of deprecation.
+reliably. Development-only members are reported as development observations,
+even when upstream has not incremented the API constant yet. Published evidence
+is preferred when checking a published API contract: a historical development
+snapshot must not lower a released member's minimum. Earlier development
+observations remain usable for plugins that declare a development-only API
+version after upstream moves on. Absence from a snapshot alone is not evidence
+of deprecation.
 
 ## Reproduce the pinned catalog offline
 
@@ -45,25 +56,30 @@ uv run python -m rhfest.compatibility.update \
   --repository ../RotorHazard --check
 ```
 
-Without `--refresh`, the updater uses only the committed release pins and
+Without `--refresh`, the updater uses only the committed snapshot pins and
 `git show`. `--check` exits nonzero when regenerated data differs and never
 writes output. This can be used when reviewing an RHFest release without
 depending on the current upstream branch or GitHub availability.
 
-## Discover new official releases
+## Discover new official snapshots
 
 Fetch new RotorHazard objects into the source checkout, then explicitly refresh:
 
 ```bash
 git -C ../RotorHazard fetch origin --tags
+git -C ../RotorHazard fetch origin
 uv run python -m rhfest.compatibility.update \
   --repository ../RotorHazard --refresh
 ```
 
 Refresh paginates official GitHub releases and resolves their tags against the
-official remote, including annotated-tag peeling. Drafts, prereleases, and
-non-semantic historical tags are outside this catalog. `GH_TOKEN` or
-`GITHUB_TOKEN` may provide authentication; neither is needed for offline checks.
+official remote, including annotated-tag peeling. It also discovers the official
+default branch and pins the last commit that changed `RHAPI.py`, avoiding
+updates for unrelated upstream commits. Drafts and non-semantic historical tags
+are outside this catalog. Previous development snapshots are preserved.
+Schema-1 release pins migrate explicitly; unknown future schemas require review.
+`GH_TOKEN` or `GITHUB_TOKEN` may provide authentication; neither is needed for
+offline checks.
 
 Generation must finish for every selected source before atomically replacing
 the existing catalog. Network errors, missing commits, malformed versions,
@@ -75,6 +91,25 @@ Review new definitions, source provenance, and API major coverage before
 committing the generated diff. Run Ruff, pytest, and the offline reproduction
 check. Updating this data and releasing a new RHFest version is intentional:
 the same RHFest version should produce the same result tomorrow.
+
+## Weekly maintenance
+
+`.github/workflows/refresh-rhapi-catalog.yaml` runs on Mondays at 06:17 UTC
+and supports manual dispatch. The schedule becomes active once the workflow is
+present on the repository's default branch. It prepares updates against
+`develop`, reproduces the generated catalog offline, runs Ruff and pytest, then
+opens a draft PR only if the catalog changed. An existing open maintenance PR
+is updated on the same branch. It uses the repository token and needs no new
+secret. GitHub may require a maintainer to approve workflow runs originating
+from that token's PR events; the maintenance job runs the checks itself before
+opening the PR.
+
+The job never merges, force-pushes, or publishes an RHFest release. It preserves
+existing branch commits and merges `develop`; conflicts fail for manual review.
+Review snapshot channels, definitions, and source provenance before merging.
+Changed upstream structures or new API majors need extractor/compatibility
+review and focused tests. Catalog updates only affect users after an RHFest
+release; pin an exact release tag or commit for reproducible plugin checks.
 
 ## Rules and follow-up work
 

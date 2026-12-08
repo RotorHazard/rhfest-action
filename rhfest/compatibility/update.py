@@ -15,10 +15,11 @@ from rhfest.compatibility.catalog import (
     SOURCE_PATH,
     build_catalog,
     render_catalog,
+    validate_catalog,
 )
 
 CATALOG_PATH = Path(__file__).parent / "data" / "catalog.json"
-RELEASE_TAG = re.compile(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)")
+RELEASE_TAG = re.compile(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?")
 
 
 def git(repository: Path, *arguments: str) -> str:
@@ -29,13 +30,13 @@ def git(repository: Path, *arguments: str) -> str:
     ).decode("utf-8")
 
 
-def official_releases(repository: Path) -> list[dict]:
-    """Pin all published semantic stable releases to upstream commit objects."""
+def official_snapshots(repository: Path) -> list[dict]:
+    """Pin published releases and the official default branch to immutable commits."""
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     headers = {"Accept": "application/vnd.github+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    tags = []
+    tags = {}
     page = 1
     while True:
         response = requests.get(
@@ -47,52 +48,132 @@ def official_releases(repository: Path) -> list[dict]:
         response.raise_for_status()
         data = response.json()
         for release in data:
-            match = RELEASE_TAG.fullmatch(release["tag_name"])
-            if (
-                match
-                and int(match[1]) >= 4
-                and not release["draft"]
-                and not release["prerelease"]
-            ):
-                tags.append(release["tag_name"])
+            tag = release["tag_name"]
+            match = RELEASE_TAG.fullmatch(tag)
+            if not match or int(match[1]) < 4 or release["draft"]:
+                continue
+            prerelease = bool(release["prerelease"] or match[4])
+            if prerelease and tuple(int(match[i]) for i in (1, 2, 3)) == (4, 0, 0):
+                continue
+            tags[tag] = "prerelease" if prerelease else "stable"
         if len(data) < 100:
             break
         page += 1
+    if not any(channel == "stable" for channel in tags.values()):
+        raise ValueError("No official stable RotorHazard releases discovered")
+    response = requests.get(
+        f"https://api.github.com/repos/{REPOSITORY}", headers=headers, timeout=30
+    )
+    response.raise_for_status()
+    branch = response.json()["default_branch"]
     remote = git(
-        repository, "ls-remote", "--tags", f"https://github.com/{REPOSITORY}.git"
+        repository,
+        "ls-remote",
+        f"https://github.com/{REPOSITORY}.git",
+        "refs/tags/*",
+        f"refs/heads/{branch}",
     )
     refs = dict(line.split()[::-1] for line in remote.splitlines())
-    releases = []
-    for tag in sorted(
-        set(tags), key=lambda tag: tuple(map(int, RELEASE_TAG.fullmatch(tag).groups()))
-    ):
+    pins = pin_refs(tags, branch, refs)
+    development = pins[-1]
+    # Ignore unrelated upstream commits: retain a new observation only when the
+    # API source itself changes, including changes without an API version bump.
+    commit = git(
+        repository, "log", "-1", "--format=%H", development["commit"], "--", SOURCE_PATH
+    ).strip()
+    if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
+        raise ValueError("Cannot pin development API source history")
+    development.update(commit=commit, id=f"development:{commit}")
+    return pins
+
+
+def pin_refs(tags: dict[str, str], branch: str, refs: dict[str, str]) -> list[dict]:
+    """Resolve release tags and the default branch against official Git refs."""
+    snapshots = []
+    for tag in sorted(tags, key=release_order):
         ref = f"refs/tags/{tag}"
         commit = refs.get(f"{ref}^{{}}", refs.get(ref))
         if commit is None or re.fullmatch(r"[0-9a-f]{40}", commit) is None:
             msg = f"Cannot pin official release {tag}"
             raise ValueError(msg)
-        releases.append({"tag": tag, "commit": commit})
-    if not releases:
-        raise ValueError("No official stable RotorHazard releases discovered")
-    return releases
+        snapshots.append(
+            {"id": tag, "ref": tag, "channel": tags[tag], "commit": commit}
+        )
+    commit = refs.get(f"refs/heads/{branch}")
+    if commit is None or re.fullmatch(r"[0-9a-f]{40}", commit) is None:
+        raise ValueError("Cannot pin official development branch")
+    snapshots.append(
+        {
+            "id": f"development:{commit}",
+            "ref": branch,
+            "channel": "development",
+            "commit": commit,
+        }
+    )
+    return snapshots
 
 
-def regenerate(repository: Path, releases: list[dict]) -> dict:
+def release_order(tag: str) -> tuple:
+    """Order numeric release components and prerelease tokens deterministically."""
+    match = RELEASE_TAG.fullmatch(tag)
+    suffix = tuple(
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in re.split(r"[.-]", match[4] or "")
+    )
+    return (*(int(match[i]) for i in (1, 2, 3)), not bool(match[4]), suffix)
+
+
+def snapshot_pins(catalog: dict) -> list[dict]:
+    """Migrate schema-1 release pins explicitly; reject unknown future formats."""
+    if catalog["schema_version"] == 1:
+        return [
+            {
+                "id": item["tag"],
+                "ref": item["tag"],
+                "channel": "stable",
+                "commit": item["commit"],
+            }
+            for item in catalog["releases"]
+        ]
+    if catalog["schema_version"] == 2:
+        return catalog["snapshots"]
+    raise ValueError("Unsupported catalog schema; review the migration")
+
+
+def refresh_pins(repository: Path, previous: dict | None) -> list[dict]:
+    """Retain development history so a later API bump does not erase evidence."""
+    current = official_snapshots(repository)
+    identities = {item["id"] for item in current}
+    history = (
+        [
+            item
+            for item in snapshot_pins(previous)
+            if item["channel"] == "development" and item["id"] not in identities
+        ]
+        if previous
+        else []
+    )
+    return [*current, *sorted(history, key=lambda item: item["id"])]
+
+
+def regenerate(repository: Path, snapshots_pins: list[dict]) -> dict:
     """Rebuild all pinned inputs or fail before modifying the existing catalog."""
     snapshots = []
-    for release in releases:
-        commit = release["commit"]
+    for pin in snapshots_pins:
+        commit = pin["commit"]
         if re.fullmatch(r"[0-9a-f]{40}", commit) is None:
             raise ValueError("Catalog release commits must be immutable SHA-1 IDs")
         source = git(repository, "show", f"{commit}:{SOURCE_PATH}")
         provenance = {
-            "tag": release["tag"],
+            **{key: pin[key] for key in ("id", "ref", "channel")},
             "commit": commit,
             "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
             "source": f"https://github.com/{REPOSITORY}/blob/{commit}/{SOURCE_PATH}",
         }
         snapshots.append((provenance, source))
-    return build_catalog(snapshots)
+    catalog = build_catalog(snapshots)
+    validate_catalog(catalog)
+    return catalog
 
 
 def main() -> int:
@@ -103,7 +184,7 @@ def main() -> int:
     parser.add_argument(
         "--refresh",
         action="store_true",
-        help="Discover official release refs (network required)",
+        help="Discover official release and development refs (network required)",
     )
     parser.add_argument(
         "--check",
@@ -112,12 +193,17 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
-        releases = (
-            official_releases(args.repository)
-            if args.refresh
-            else json.loads(args.output.read_text(encoding="utf-8"))["releases"]
+        previous = (
+            json.loads(args.output.read_text(encoding="utf-8"))
+            if args.output.exists()
+            else None
         )
-        rendered = render_catalog(regenerate(args.repository, releases))
+        pins = (
+            refresh_pins(args.repository, previous)
+            if args.refresh
+            else snapshot_pins(previous)
+        )
+        rendered = render_catalog(regenerate(args.repository, pins))
         if args.check:
             return int(
                 not args.output.exists()

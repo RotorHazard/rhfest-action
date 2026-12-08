@@ -65,9 +65,17 @@ class MinimumApiVersionRule(Rule):
                     name = ".".join(provenance.path)
                     diagnostics.append(
                         self.diagnostic(
-                            f"Public RHAPI member 'rhapi.{name}' requires "
-                            f"RHAPI {evidence['api_version']}; "
-                            f"the manifest declares {declared[0]}.{declared[1]}.",
+                            (
+                                f"Public RHAPI member 'rhapi.{name}' requires "
+                                f"RHAPI {evidence['api_version']}; "
+                                f"the manifest declares {declared[0]}.{declared[1]}."
+                                if evidence["channel"] == "stable"
+                                else f"Public RHAPI member 'rhapi.{name}' "
+                                "was first observed "
+                                f"with RHAPI {evidence['api_version']} in a "
+                                f"{evidence['channel']} snapshot ({evidence['ref']}); "
+                                f"the manifest declares {declared[0]}.{declared[1]}."
+                            ),
                             path=source.relative_path,
                             **locate_attribute(source.source, node),
                             help_text=(

@@ -166,6 +166,12 @@ requirements do not yield an invented minimum. A member present in an older
 release but removed later is not a newer-introduction finding; signature changes
 and verified deprecations/removals belong to separate follow-up rules.
 
+Development and prerelease observations are identified explicitly in diagnostics.
+A member observed only on development does not become part of a stable contract
+simply because upstream has not incremented its API number. Published evidence
+takes precedence for published API requirements; retained development history
+prevents later refreshes from discarding known development targets.
+
 This detects some underestimated requirements; an absence of warnings does not
 certify runtime compatibility. See [catalog maintenance](rhapi-catalog.md).
 
