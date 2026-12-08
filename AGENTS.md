@@ -1,10 +1,10 @@
 # RHFest
 
-RHFest is a Python CLI used by a native composite GitHub Action and a standard Python pre-commit hook. Both integrations install the package from their selected source ref. The Action uses uv, its own lockfile and a temporary environment; pre-commit uses pip and an isolated environment with an available Python 3.13+ interpreter. The hook resolves dependencies from pyproject.toml without consuming uv.lock. Keep release preparation explicit and simple; the publish workflow builds the version already recorded in the source.
+RHFest is a Python CLI used by a native composite GitHub Action and a standard Python pre-commit hook. Both integrations install the package from their selected source ref. The Action uses uv, its own lockfile and a temporary environment; pre-commit uses pip and an isolated environment with an available Python 3.12+ interpreter. The hook resolves dependencies from pyproject.toml without consuming uv.lock. Keep release preparation explicit and simple; the publish workflow builds the version already recorded in the source.
 
 ## Release preparation
 
-The next release containing the native integrations and removal of the Action's `target` input must be v4.0.0. The Python pre-commit hook also changes the local runtime prerequisite from Docker to Python 3.13+. Keep historical v3 release refs and moving v3 Action tags on the Docker-based implementation; do not publish these changes as v3.x. Include the migration instructions from the changelog in the release notes.
+The next release containing the native integrations and removal of the Action's `target` input must be v4.0.0. The Python pre-commit hook also changes the local runtime prerequisite from Docker to Python 3.12+. Keep historical v3 release refs and moving v3 Action tags on the Docker-based implementation; do not publish these changes as v3.x. Include the migration instructions from the changelog in the release notes.
 
 For a release `X.Y.Z`, update these files together in the release PR, before creating the release tag:
 
@@ -47,4 +47,4 @@ Create the matching GitHub environment `release` before the first publication. T
 
 The same workflow independently builds the Docker image using the package version in the tagged source and publishes it to GHCR. For stable releases it also updates the moving image and Action tags, such as `v3` and `v3.4`.
 
-Verify both publication jobs succeed. Run `uvx --python 3.13 rhfest@X.Y.Z --version` and `docker run --rm ghcr.io/rotorhazard/rhfest-action:vX.Y.Z --version` to confirm the published versions before considering the release complete. If one publication job fails, retry that failed job rather than rerunning a successful immutable PyPI upload.
+Verify both publication jobs succeed. Run `uvx --python 3.12 rhfest@X.Y.Z --version` and `docker run --rm ghcr.io/rotorhazard/rhfest-action:vX.Y.Z --version` to confirm the published versions before considering the release complete. If one publication job fails, retry that failed job rather than rerunning a successful immutable PyPI upload.

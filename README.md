@@ -82,19 +82,19 @@ the corresponding Action inputs:
 ## Standalone CLI
 
 The Python package and installed command are both named `rhfest`. It requires
-Python 3.13 or newer. After a release is published to PyPI,
+Python 3.12 or newer. After a release is published to PyPI,
 replace `X.Y.Z` with that release version in these examples.
 
 Run without a permanent installation using uv (which can provision Python):
 
 ```bash
-uvx --python 3.13 rhfest@X.Y.Z
+uvx --python 3.12 rhfest@X.Y.Z
 ```
 
-Or install using pipx and an available Python 3.13 interpreter:
+Or install using pipx and an available Python 3.12 interpreter:
 
 ```bash
-pipx install --python python3.13 "rhfest==X.Y.Z"
+pipx install --python python3.12 "rhfest==X.Y.Z"
 rhfest --version
 ```
 
@@ -103,7 +103,7 @@ environment settings and exit statuses apply to the CLI and integrations.
 
 ## Pre-commit
 
-RHFest provides a standard Python pre-commit hook. Install Python 3.13 or newer
+RHFest provides a standard Python pre-commit hook. Install Python 3.12 or newer
 and run pre-commit with that interpreter; Docker is not required. Pre-commit
 installs RHFest from the selected Git ref in its own isolated environment.
 
@@ -120,8 +120,8 @@ repos:
 ```
 
 If pre-commit runs on an older Python, install a supported interpreter and add
-`language_version: python3.13` under `id: rhfest` (or choose another installed
-Python 3.13+ version). See [pre-commit's interpreter selection](https://pre-commit.com/#overriding-language-version).
+`language_version: python3.12` under `id: rhfest` (or choose another installed
+Python 3.12+ version). See [pre-commit's interpreter selection](https://pre-commit.com/#overriding-language-version).
 The hook's interpreter is independent of the Python version running RotorHazard.
 
 The Git ref pins RHFest's source. Dependencies are resolved with pip from
@@ -159,7 +159,7 @@ How to setup the development environment.
 You need the following tools to get started:
 
 - [uv] - A python virtual environment/package manager
-- [Python] 3.13 or newer - The programming language
+- [Python] 3.12 or newer - The programming language
 
 ### Installation
 

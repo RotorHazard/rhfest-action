@@ -7,7 +7,7 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 ### Breaking changes — planned for v4.0.0
 
 - The Action's `target` input has been removed. Remove `with.target` from workflows when upgrading. RH005 checks the manifest's declared RHAPI version by default; explicit runtime selection remains available through the CLI's `--target` flag or `RHFEST_TARGET`.
-- The native Python pre-commit hook requires an available Python 3.13+ interpreter instead of Docker. Install a supported interpreter before updating the hook ref; use `language_version` if pre-commit runs on an older Python.
+- The native Python pre-commit hook requires an available Python 3.12+ interpreter instead of Docker. Install a supported interpreter before updating the hook ref; use `language_version` if pre-commit runs on an older Python.
 - The native Action uses a Bash shell and uv on the runner. GitHub-hosted Ubuntu is the supported runner; custom runners must support this execution model.
 
 Keep existing v3 release refs and moving v3 tags on the Docker-based implementation. Publish these integration changes as v4.0.0.
@@ -18,11 +18,13 @@ The GitHub Action now runs the Python package directly through uv instead of bui
 
 ### Native pre-commit hook
 
-The `rhfest` pre-commit hook now installs the Python package from the selected Git ref in pre-commit's isolated environment instead of building a Docker image. Python 3.13 or newer must be available. The repository URL, hook ID, stages, arguments and environment settings remain unchanged after updating the ref. Dependencies are resolved from `pyproject.toml`; pre-commit does not use `uv.lock`.
+The `rhfest` pre-commit hook now installs the Python package from the selected Git ref in pre-commit's isolated environment instead of building a Docker image. Python 3.12 or newer must be available. The repository URL, hook ID, stages, arguments and environment settings remain unchanged after updating the ref. Dependencies are resolved from `pyproject.toml`; pre-commit does not use `uv.lock`.
 
 ### Standalone package distribution
 
-RHFest releases can now publish the `rhfest` package to PyPI through Trusted Publishing. The `rhfest` command can be run with uvx or installed with pipx, using Python 3.13 or newer. The existing GitHub Action and pre-commit hook continue to use their selected source ref.
+The minimum supported Python version is now 3.12. The Action provisions its own Python 3.15 runtime independently of the plugin's interpreter.
+
+RHFest releases can now publish the `rhfest` package to PyPI through Trusted Publishing. The `rhfest` command can be run with uvx or installed with pipx, using Python 3.12 or newer. The existing GitHub Action and pre-commit hook continue to use their selected source ref.
 
 ### Consistent version reporting
 
