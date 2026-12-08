@@ -16,8 +16,9 @@ observations instead of rewriting their evidence.
 Identical definitions are grouped to keep generated diffs reviewable. Method
 definitions include parameter names, positional/keyword categories, required
 parameters, and variadic flags. Properties and attributes are distinguished from
-methods. Arbitrary decorators yield an unknown signature; they are not assumed
-to preserve the wrapped function's call contract.
+methods. The extractor recognizes the reviewed `callWithDatabaseWrapper`
+implementation described below. Arbitrary decorators yield an unknown signature;
+they are not assumed to preserve the wrapped function's call contract.
 
 The catalog covers public definitions and explicit namespace construction in
 `src/server/RHAPI.py` from semantic published releases starting with RotorHazard
@@ -61,6 +62,36 @@ snapshot must not lower a released member's minimum. Earlier development
 observations remain usable for plugins that declare a development-only API
 version after upstream moves on. Absence from a snapshot alone is not evidence
 of deprecation.
+
+## Verified forwarding decorators
+
+`callWithDatabaseWrapper` is verified from the complete function AST in each
+pinned `RHAPI.py`, including its `functools.wraps` decoration, database-session
+context and unchanged `func(self, *args, **kwargs)` forwarding. The reviewed
+implementation occurs in immutable releases including
+[v4.2.0](https://github.com/RotorHazard/RotorHazard/blob/ba713ed2994912184836862bebc24621dd600b5c/src/server/RHAPI.py)
+and [v4.5.2](https://github.com/RotorHazard/RotorHazard/blob/d7f650928903517cfdb41fdc5fa861db183eca0f/src/server/RHAPI.py).
+A regression fixture preserves this source excerpt. Matching ignores comments
+and formatting, but a changed implementation or ambiguous decorator/`functools`
+binding leaves the decorated signature unknown. The name or `functools.wraps`
+alone is never sufficient evidence. Shadowing in nested scopes is conservatively
+treated as ambiguous as well.
+
+For verified instance methods and `@classmethod` outside the verified wrapper,
+the catalog retains the underlying method's parameters and strips the bound
+receiver exactly once. Positional-only, keyword-only, required, optional and
+variadic arguments keep their original categories. A `staticmethod` combined
+with this wrapper remains unknown: the wrapper itself requires a positional
+receiver even if the underlying function would accept keyword-only arguments
+or no arguments. A wrapper outside `classmethod`, repeated wrappers, decorator
+calls, qualified aliases and arbitrary decorator stacks also stay unknown.
+Plain `staticmethod` and `classmethod` signatures retain their existing binding
+semantics. Property signatures remain unknown.
+
+Verification happens during catalog generation using ASTs only. Validation
+continues to read schema-3 signatures offline and never imports or executes
+upstream code. Any newly recognized wrapper implementation requires review,
+regression tests and catalog regeneration before it can affect RH004.
 
 ## Lifecycle evidence
 

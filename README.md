@@ -258,12 +258,13 @@ source provenance, reproducible updates, weekly draft PRs, and the follow-up rul
 manifest's declared API version. It warns about incompatible keywords, argument
 counts, and required parameters, including changes to methods that already
 existed. It shares RH003's conservative alias and optional-feature analysis;
-unresolved argument expansion (`*args`/`**kwargs`), decorated signatures, and
-callable property values are not proof of incompatibility. Every selected
+unresolved argument expansion (`*args`/`**kwargs`), unknown decorator signatures,
+and callable property values are not proof of incompatibility. Every selected
 snapshot must provide a known signature rejecting the call before RH004 warns.
-Stable snapshots take precedence over prerelease and development observations.
-Warnings do not fail
-validation; `--ignore RH004` suppresses them.
+Verified `callWithDatabaseWrapper` methods retain their underlying call shape;
+changed or arbitrary wrappers remain unknown. Stable snapshots take precedence
+over prerelease and development observations. Warnings do not fail validation;
+`--ignore RH004` suppresses them.
 
 `RH005` warns about explicitly deprecated or documented removed members. It
 checks the declared minimum API by default. To inspect a newer runtime's

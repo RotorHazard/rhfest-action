@@ -7,6 +7,7 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Any
 
+from rhfest.compatibility.decorators import supported_decorators, verified_forwarders
 from rhfest.compatibility.markers import deprecation_marker
 
 SCHEMA_VERSION = 3
@@ -29,12 +30,12 @@ def is_public(name: str) -> bool:
     return not name.startswith("_") or name == "__"
 
 
-def method_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> dict | None:
+def method_signature(
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    forwarders: frozenset[str] = frozenset(),
+) -> dict | None:
     """Capture call shape; arbitrary decorators make the signature unknown."""
-    if any(
-        not isinstance(item, ast.Name) or item.id not in {"staticmethod", "classmethod"}
-        for item in node.decorator_list
-    ):
+    if not supported_decorators(node, forwarders):
         return None
     args = node.args
     positional_only = [arg.arg for arg in args.posonlyargs]
@@ -69,7 +70,9 @@ def method_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> dict | Non
     }
 
 
-def class_members(node: ast.ClassDef, lines: list[str]) -> dict[str, dict]:
+def class_members(
+    node: ast.ClassDef, lines: list[str], forwarders: frozenset[str] = frozenset()
+) -> dict[str, dict]:
     """Read explicit public definitions; unknown inheritance is not flattened."""
     if any(
         not isinstance(base, ast.Name) or base.id != "object" for base in node.bases
@@ -92,7 +95,7 @@ def class_members(node: ast.ClassDef, lines: list[str]) -> dict[str, dict]:
         )
         members[item.name] = {
             "kind": "property" if is_property else "method",
-            "signature": None if is_property else method_signature(item),
+            "signature": None if is_property else method_signature(item, forwarders),
         }
         marker = deprecation_marker(item, lines)
         if marker is not None:
@@ -101,7 +104,11 @@ def class_members(node: ast.ClassDef, lines: list[str]) -> dict[str, dict]:
 
 
 def namespace_members(
-    value: ast.expr, prefix: str, classes: dict[str, ast.ClassDef], lines: list[str]
+    value: ast.expr,
+    prefix: str,
+    classes: dict[str, ast.ClassDef],
+    lines: list[str],
+    forwarders: frozenset[str] = frozenset(),
 ) -> dict[str, dict]:
     """Resolve public namespace constructors explicitly or request a review."""
     if not isinstance(value, ast.Call):
@@ -114,12 +121,15 @@ def namespace_members(
         raise ValueError(msg)
     return {
         f"{prefix}.{name}": metadata
-        for name, metadata in class_members(namespace, lines).items()
+        for name, metadata in class_members(namespace, lines, forwarders).items()
     }
 
 
 def constructor_members(
-    root: ast.ClassDef, classes: dict[str, ast.ClassDef], lines: list[str]
+    root: ast.ClassDef,
+    classes: dict[str, ast.ClassDef],
+    lines: list[str],
+    forwarders: frozenset[str] = frozenset(),
 ) -> dict[str, dict]:
     """Resolve explicit root attributes and their local namespace implementations."""
     members = {}
@@ -150,7 +160,9 @@ def constructor_members(
             ):
                 continue
             members.setdefault(target.attr, {"kind": "attribute", "signature": None})
-            members.update(namespace_members(node.value, target.attr, classes, lines))
+            members.update(
+                namespace_members(node.value, target.attr, classes, lines, forwarders)
+            )
     return members
 
 
@@ -163,8 +175,9 @@ def extract_api(source: str) -> tuple[str, dict[str, dict]]:
     if root is None:
         raise ValueError("RHAPI class missing")
     lines = source.splitlines()
-    members = class_members(root, lines)
-    members.update(constructor_members(root, classes, lines))
+    forwarders = verified_forwarders(tree)
+    members = class_members(root, lines, forwarders)
+    members.update(constructor_members(root, classes, lines, forwarders))
     if not any(name.startswith("db.") for name in members):
         raise ValueError("RHAPI database namespace missing; extraction needs review")
     return version, dict(sorted(members.items()))
