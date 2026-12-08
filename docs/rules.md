@@ -213,6 +213,11 @@ descriptor ordering remain unresolved; the decorator name alone is not proof.
 See [verified forwarding decorators](rhapi-catalog.md#verified-forwarding-decorators)
 for the supported combinations and immutable source references.
 
+Explicit public root method aliases, including `rhapi.__`, use the bound target
+signature recorded for each snapshot. Diagnostics keep the public alias name.
+Missing, cyclic or dynamic targets remain unknown; a known signature in another
+release is not sufficient. See [public method aliases](rhapi-catalog.md#public-method-aliases).
+
 Calls protected by RH003's recognized feature/version guards or explicit
 `AttributeError`/`TypeError` fallback regions are excluded conservatively. Dynamic
 call targets, callable property/attribute values, unresolved `*args`/`**kwargs`,

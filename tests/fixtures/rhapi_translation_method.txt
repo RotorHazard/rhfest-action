@@ -1,0 +1,5 @@
+# Translation method from RotorHazard/RotorHazard src/server/RHAPI.py:
+# v4.2.0: ba713ed2994912184836862bebc24621dd600b5c
+# The root constructor assigns: self.__ = self.language.__
+def __(self, text, domain=''):
+    return self._racecontext.language.__(text, domain)

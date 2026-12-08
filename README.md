@@ -262,8 +262,11 @@ unresolved argument expansion (`*args`/`**kwargs`), unknown decorator signatures
 and callable property values are not proof of incompatibility. Every selected
 snapshot must provide a known signature rejecting the call before RH004 warns.
 Verified `callWithDatabaseWrapper` methods retain their underlying call shape;
-changed or arbitrary wrappers remain unknown. Stable snapshots take precedence
-over prerelease and development observations. Warnings do not fail validation;
+changed or arbitrary wrappers remain unknown. Public method aliases such as
+`rhapi.__` use their snapshot-specific target signatures while diagnostics keep
+the public alias name. Unresolved aliases remain unknown. Stable snapshots take
+precedence over prerelease and development observations. Warnings do not fail
+validation;
 `--ignore RH004` suppresses them.
 
 `RH005` warns about explicitly deprecated or documented removed members. It
