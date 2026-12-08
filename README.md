@@ -55,8 +55,8 @@ Moving tags trade strict reproducibility for automatic updates.
 
 RHFest reports its installed Python package version. The Action provisions Python
 3.15 through uv and installs the source at the selected ref using its lockfile;
-it does not require Docker or a PyPI release. Your workflow and inputs stay the
-same. Validation uses a separate environment under the runner's temporary
+it does not require Docker or a PyPI release. The `select` and `ignore` inputs
+stay the same. Validation uses a separate environment under the runner's temporary
 directory and checks the caller's repository without syncing its Python
 environment. uv's download cache is keyed on the Action's own lockfile.
 
@@ -82,19 +82,19 @@ the corresponding Action inputs:
 ## Standalone CLI
 
 The Python package and installed command are both named `rhfest`. It requires
-Python 3.13 or newer. After a release is published to PyPI,
+Python 3.12 or newer. After a release is published to PyPI,
 replace `X.Y.Z` with that release version in these examples.
 
 Run without a permanent installation using uv (which can provision Python):
 
 ```bash
-uvx --python 3.13 rhfest@X.Y.Z
+uvx --python 3.12 rhfest@X.Y.Z
 ```
 
-Or install using pipx and an available Python 3.13 interpreter:
+Or install using pipx and an available Python 3.12 interpreter:
 
 ```bash
-pipx install --python python3.13 "rhfest==X.Y.Z"
+pipx install --python python3.12 "rhfest==X.Y.Z"
 rhfest --version
 ```
 
@@ -103,7 +103,7 @@ environment settings and exit statuses apply to the CLI and integrations.
 
 ## Pre-commit
 
-RHFest provides a standard Python pre-commit hook. Install Python 3.13 or newer
+RHFest provides a standard Python pre-commit hook. Install Python 3.12 or newer
 and run pre-commit with that interpreter; Docker is not required. Pre-commit
 installs RHFest from the selected Git ref in its own isolated environment.
 
@@ -120,8 +120,8 @@ repos:
 ```
 
 If pre-commit runs on an older Python, install a supported interpreter and add
-`language_version: python3.13` under `id: rhfest` (or choose another installed
-Python 3.13+ version). See [pre-commit's interpreter selection](https://pre-commit.com/#overriding-language-version).
+`language_version: python3.12` under `id: rhfest` (or choose another installed
+Python 3.12+ version). See [pre-commit's interpreter selection](https://pre-commit.com/#overriding-language-version).
 The hook's interpreter is independent of the Python version running RotorHazard.
 
 The Git ref pins RHFest's source. Dependencies are resolved with pip from
@@ -159,7 +159,7 @@ How to setup the development environment.
 You need the following tools to get started:
 
 - [uv] - A python virtual environment/package manager
-- [Python] 3.13 or newer - The programming language
+- [Python] 3.12 or newer - The programming language
 
 ### Installation
 
@@ -267,8 +267,8 @@ lifecycle state, select an exact bundled RotorHazard release:
 uv run python -m rhfest.core --select RH005 --target v4.5.2
 ```
 
-The equivalent Action input is `target: "v4.5.2"`; `RHFEST_TARGET` is available
-for local/container configuration. This target applies to RH005, while RH003
+`RHFEST_TARGET` is also available for explicit runtime selection. The Action
+has no `target` input. This target applies to RH005, while RH003
 and RH004 keep checking the manifest minimum. Targets never download new data.
 Later removals do not invalidate old-version plugins by default. See the
 [RH005 rule](docs/rules.md#rh005--api-lifecycle-evidence) for evidence and coverage.

@@ -221,9 +221,9 @@ snapshots in the selected API/channel must agree on the lifecycle state;
 ambiguous patch-level history yields no finding. A member deprecated or removed
 only in a later API does not invalidate a legitimate older minimum.
 
-To inspect lifecycle state for a particular runtime, pass `--target v4.5.2`,
-`RHFEST_TARGET`, or the Action's `target` input. CLI overrides the local
-environment, which overrides the Action input. Release IDs may omit `v`;
+To inspect lifecycle state for a particular runtime, pass `--target v4.5.2`
+or set `RHFEST_TARGET`. The CLI flag overrides the environment variable.
+Release IDs may omit `v`;
 prereleases and development snapshots require their exact bundled IDs (a
 development ID includes its commit SHA). Unknown targets fail configuration with
 exit code 2 and never trigger a download. Unreviewed API majors are not enabled.
