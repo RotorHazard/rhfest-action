@@ -119,16 +119,15 @@ release; pin an exact release tag or commit for reproducible plugin checks.
 
 The bundled catalog belongs to the pinned RHFest release or commit. Merging a
 catalog PR does not update existing Action tags or Docker images: users receive
-it with a subsequent RHFest release. Multiple catalog changes can be batched in
-one release. Updating a catalog without changing the engine still changes its
+it with a subsequent RHFest release. Catalog changes can wait for the next
+regular release; each catalog PR does not require its own RHFest release.
+Updating a catalog without changing the engine still changes its
 available evidence, so immutable RHFest tags and images must not be overwritten.
 
-A separately versioned catalog could decouple data updates from engine releases.
-That would require an explicit catalog selection, schema compatibility checks,
-and recorded provenance. Any remote selection should resolve to an immutable
-version and digest, not a moving `latest`; the bundled catalog should remain the
-default for offline validation. This separate distribution is not implemented
-by the current PR.
+Keep distribution bundled with RHFest. Validation uses only the included
+catalog, with no runtime downloads, remote cache, or separate catalog versions
+for users to manage. Weekly maintenance prepares reviewed changes for a future
+release; it does not change the behavior of an already released RHFest version.
 
 ## Rules and follow-up work
 

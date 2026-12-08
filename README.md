@@ -182,8 +182,8 @@ behavior, diagnostic formats, analysis limits, and instructions for adding a rul
 ### Minimum RHAPI requirements
 
 `RH003` warns when a statically established public RHAPI member was introduced
-after the plugin's declared `required_rhapi_version`. It uses a bundled,
-versioned catalog of official stable releases, prereleases, and pinned
+after the plugin's declared `required_rhapi_version`. It uses a catalog bundled
+with each RHFest release, covering official stable releases, prereleases, and pinned
 development snapshots, and never downloads or
 executes upstream code during validation. Warnings do not fail existing builds;
 `--ignore RH003` suppresses them through the normal rule-selection controls.
