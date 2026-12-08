@@ -35,4 +35,4 @@ runs:
         INPUT_TARGET: ${{ inputs.target }}
         UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/rhfest-action-venv
         VIRTUAL_ENV: ""
-      run: uv run --project "$GITHUB_ACTION_PATH" --python 3.13 --frozen --no-dev rhfest
+      run: uv run --project "$GITHUB_ACTION_PATH" --python 3.15 --frozen --no-dev rhfest

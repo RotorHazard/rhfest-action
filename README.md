@@ -54,7 +54,7 @@ also available for users who prefer automatic compatible updates:
 Moving tags trade strict reproducibility for automatic updates.
 
 RHFest reports its installed Python package version. The Action provisions Python
-3.13 through uv and installs the source at the selected ref using its lockfile;
+3.15 through uv and installs the source at the selected ref using its lockfile;
 it does not require Docker or a PyPI release. Your workflow and inputs stay the
 same. Validation uses a separate environment under the runner's temporary
 directory and checks the caller's repository without syncing its Python
