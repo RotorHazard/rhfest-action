@@ -196,6 +196,14 @@ compatibility. RHFest does not rewrite the manifest or certify that a plugin
 works at runtime. See [catalog maintenance](docs/rhapi-catalog.md) for coverage,
 source provenance, reproducible updates, weekly draft PRs, and the follow-up rules.
 
+`RH004` checks statically resolved calls against the known signatures at the
+manifest's declared API version. It warns about incompatible keywords, argument
+counts, and required parameters, including changes to methods that already
+existed. It shares RH003's conservative alias and optional-feature analysis;
+unresolved argument expansion (`*args`/`**kwargs`), decorated signatures, and
+callable property values are not proof of incompatibility. Warnings do not fail
+validation; `--ignore RH004` suppresses them.
+
 ### Run pre-commit checks
 
 As this repository uses the [pre-commit][pre-commit] framework, all changes
