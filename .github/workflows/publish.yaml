@@ -1,5 +1,5 @@
 ---
-name: Publish Docker image
+name: Release
 
 on:
   release:
@@ -10,6 +10,47 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  publish-to-pypi:
+    name: Releasing to PyPI
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: ⤵️ Check out code from GitHub
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.13"
+      - name: 🐍 Install Python
+        run: uv python install
+      - name: Verify the release version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(uv version --short)"
+          if [ "$RELEASE_TAG" != "v$version" ]; then
+            echo "Release tag $RELEASE_TAG does not match package version v$version"
+            exit 1
+          fi
+      - name: 🏗 Build package
+        run: uv build --no-sources
+      - name: Verify the installed wheel and bundled catalog
+        working-directory: ${{ runner.temp }}
+        run: |
+          uv run --isolated --no-project --with "$GITHUB_WORKSPACE"/dist/*.whl rhfest --version
+          uv run --isolated --no-project --with "$GITHUB_WORKSPACE"/dist/*.whl python -c "from rhfest.compatibility.catalog import load_catalog; load_catalog()"
+      - name: 🚀 Publish package to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          verbose: true
+          print-hash: true
+
   publish-to-registry:
     name: 🚀 Publish to Github registry
     runs-on: ubuntu-latest
