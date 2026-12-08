@@ -116,7 +116,7 @@ How to setup the development environment.
 You need the following tools to get started:
 
 - [uv] - A python virtual environment/package manager
-- [Python] 3.13 - The programming language
+- [Python] 3.13 or newer - The programming language
 
 ### Installation
 
@@ -124,7 +124,7 @@ You need the following tools to get started:
 2. Install all dependencies with UV. This will create a virtual environment and install all dependencies
 
 ```bash
-uv sync
+uv sync --group dev
 ```
 
 3. Setup the pre-commit check, you must run this inside the virtual environment

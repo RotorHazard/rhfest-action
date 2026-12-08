@@ -8,8 +8,26 @@ from typing import Any
 import pytest
 
 from rhfest.const import RHFEST_VERSION
-from rhfest.core import detect_base_path, run_rhfest
+from rhfest.core import detect_base_path, main, run_rhfest
 from rhfest.report import Reporter
+
+
+def test_version_option_without_a_plugin_repository(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Version inspection succeeds without discovering or validating a plugin."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_WORKSPACE", raising=False)
+
+    with pytest.raises(SystemExit) as result:
+        main(["--version"])
+
+    assert result.value.code == 0
+    output = capsys.readouterr()
+    assert output.out == f"RHFest {RHFEST_VERSION}\n"
+    assert output.err == ""
 
 
 @pytest.mark.parametrize(
