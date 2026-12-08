@@ -204,6 +204,20 @@ unresolved argument expansion (`*args`/`**kwargs`), decorated signatures, and
 callable property values are not proof of incompatibility. Warnings do not fail
 validation; `--ignore RH004` suppresses them.
 
+`RH005` warns about explicitly deprecated or documented removed members. It
+checks the declared minimum API by default. To inspect a newer runtime's
+lifecycle state, select an exact bundled RotorHazard release:
+
+```bash
+uv run python -m rhfest.core --select RH005 --target v4.5.2
+```
+
+The equivalent Action input is `target: "v4.5.2"`; `RHFEST_TARGET` is available
+for local/container configuration. This target applies to RH005, while RH003
+and RH004 keep checking the manifest minimum. Targets never download new data.
+Later removals do not invalidate old-version plugins by default. See the
+[RH005 rule](docs/rules.md#rh005--api-lifecycle-evidence) for evidence and coverage.
+
 ### Run pre-commit checks
 
 As this repository uses the [pre-commit][pre-commit] framework, all changes

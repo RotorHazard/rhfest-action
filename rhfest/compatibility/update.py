@@ -19,6 +19,7 @@ from rhfest.compatibility.catalog import (
 )
 
 CATALOG_PATH = Path(__file__).parent / "data" / "catalog.json"
+REMOVALS_PATH = Path(__file__).parent / "data" / "removals.json"
 RELEASE_TAG = re.compile(r"v?([0-9]+)\.([0-9]+)\.([0-9]+)(?:-([0-9A-Za-z.-]+))?")
 
 
@@ -135,7 +136,7 @@ def snapshot_pins(catalog: dict) -> list[dict]:
             }
             for item in catalog["releases"]
         ]
-    if catalog["schema_version"] == 2:
+    if catalog["schema_version"] in {2, 3}:
         return catalog["snapshots"]
     raise ValueError("Unsupported catalog schema; review the migration")
 
@@ -156,7 +157,9 @@ def refresh_pins(repository: Path, previous: dict | None) -> list[dict]:
     return [*current, *sorted(history, key=lambda item: item["id"])]
 
 
-def regenerate(repository: Path, snapshots_pins: list[dict]) -> dict:
+def regenerate(
+    repository: Path, snapshots_pins: list[dict], *, removals: list[dict] | None = None
+) -> dict:
     """Rebuild all pinned inputs or fail before modifying the existing catalog."""
     snapshots = []
     for pin in snapshots_pins:
@@ -171,8 +174,24 @@ def regenerate(repository: Path, snapshots_pins: list[dict]) -> dict:
             "source": f"https://github.com/{REPOSITORY}/blob/{commit}/{SOURCE_PATH}",
         }
         snapshots.append((provenance, source))
-    catalog = build_catalog(snapshots)
+    notices = (
+        json.loads(REMOVALS_PATH.read_text(encoding="utf-8"))
+        if removals is None
+        else removals
+    )
+    catalog = build_catalog(snapshots, removals=notices)
     validate_catalog(catalog)
+    for notice in notices:
+        source = git(repository, "show", f"{notice['commit']}:{notice['path']}")
+        lines = source.splitlines()
+        index = notice["line"] - 1
+        if (
+            hashlib.sha256(source.encode("utf-8")).hexdigest() != notice["sha256"]
+            or index >= len(lines)
+            or "\n".join(lines[index : index + len(notice["quote"].splitlines())])
+            != notice["quote"]
+        ):
+            raise ValueError("RHAPI removal notice source changed; review its evidence")
     return catalog
 
 

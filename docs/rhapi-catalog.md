@@ -7,7 +7,7 @@ pre-commit runs do not contact GitHub or execute RotorHazard code.
 
 ## Data and coverage
 
-Schema 2 stores stable releases, prereleases, and official default-branch
+Schema 3 stores stable releases, prereleases, and official default-branch
 observations as distinct snapshots. Each snapshot records its channel, ref,
 immutable upstream commit, RHAPI major/minor, SHA-256 of the UTF-8 source, and immutable
 source URL. Public root and namespace members retain per-snapshot availability.
@@ -46,6 +46,41 @@ observations remain usable for plugins that declare a development-only API
 version after upstream moves on. Absence from a snapshot alone is not evidence
 of deprecation.
 
+## Lifecycle evidence
+
+RH005 reads lifecycle evidence from the same bundled catalog. The extractor
+recognizes an unconditional leading method-body comment starting with
+`Deprecated.` and retains the exact message and source line. Conditional
+warnings, argument notes, and arbitrary occurrences of words such as
+"deprecated" or "removed" are not member-wide evidence. New annotation formats
+need an extractor review and tests.
+
+The current pinned upstream sources explicitly deprecate `config.config`,
+`config.get_item`, and `config.set_item` starting in the covered RHAPI 1.3
+snapshots. Their comments provide no explicit replacement suggestion, so RH005
+does not invent one. Conditional migration warnings in `db.option` and
+`db.option_set` do not deprecate those entire methods.
+
+Verified removals are maintained in `rhfest/compatibility/data/removals.json`;
+this input is part of RHFest, not a separately distributed catalog. The list is
+currently empty: no reviewed upstream removal is claimed. A reviewed record
+must provide:
+
+- `member` and explicit affected `snapshots` (bundled snapshot IDs).
+- Official source `commit`, `path`, and the source file's UTF-8 `sha256`.
+- One-based `line`, exact `quote` (possibly multiple lines), and immutable
+  `source` URL including its line anchor. The notice must explicitly mention
+  the member and removal.
+- Optional `replacement`, included only when named in the official quote.
+
+The updater verifies the pinned notice source, digest, and quote before
+publishing any generated data. Unknown snapshots, duplicate records, and notices
+that contradict member availability fail generation. It never interprets
+absence as a removal notice or extends notices to unreviewed future snapshots.
+The validated notices are embedded in `catalog.json`; normal validation does
+not fetch or parse upstream sources. See the [RH005 rule](rules.md#rh005--api-lifecycle-evidence)
+for default and explicit target semantics.
+
 ## Reproduce the pinned catalog offline
 
 Use a RotorHazard Git checkout containing the pinned commits. No checkout or
@@ -77,7 +112,7 @@ official remote, including annotated-tag peeling. It also discovers the official
 default branch and pins the last commit that changed `RHAPI.py`, avoiding
 updates for unrelated upstream commits. Drafts and non-semantic historical tags
 are outside this catalog. Previous development snapshots are preserved.
-Schema-1 release pins migrate explicitly; unknown future schemas require review.
+Schema-1 and schema-2 pins migrate explicitly; unknown future schemas require review.
 `GH_TOKEN` or `GITHUB_TOKEN` may provide authentication; neither is needed for
 offline checks.
 
@@ -139,6 +174,6 @@ release; it does not change the behavior of an already released RHFest version.
 - [RH005 #389](https://github.com/RotorHazard/rhfest-action/issues/389): verified
   official deprecations/removals and explicit target-version semantics.
 
-RH003 and RH004 use the bundled catalog for member introductions and call
-signature compatibility. RH005 remains a follow-up; no speculative deprecation
-or removal diagnostics are emitted.
+RH003, RH004, and RH005 use the bundled catalog for member introductions, call
+signature compatibility, and explicit lifecycle evidence respectively. None of
+these rules certifies behavioral or complete runtime compatibility.

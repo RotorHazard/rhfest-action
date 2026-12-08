@@ -5,6 +5,7 @@ import ast
 from rhfest.compatibility.calls import incompatible_call
 from rhfest.compatibility.catalog import load_catalog, parse_api_version, required_api
 from rhfest.compatibility.guards import guarded_attributes, guarded_calls
+from rhfest.compatibility.lifecycle import lifecycle_evidence
 from rhfest.models import (
     Capability,
     Diagnostic,
@@ -152,6 +153,72 @@ class ApiCallSignatureRule(Rule):
                             + mismatch.evidence["source"]
                             + ". Check arguments, the declared API, or a fallback."
                         ),
+                    )
+                )
+        return diagnostics
+
+
+class ApiLifecycleRule(Rule):
+    """RH005: report explicit public API deprecations and reviewed removals."""
+
+    code = "RH005"
+    family = RuleFamily.ROTORHAZARD
+    phase = RulePhase.SOURCE
+    order = 50
+    severity = Severity.WARNING
+    requires = frozenset({Capability.PYTHON_SOURCES, Capability.MANIFEST_DATA})
+
+    def check(self, context: ValidationContext) -> list[Diagnostic]:
+        """Use declared API snapshots unless a runtime snapshot was selected."""
+        manifest = context.manifest_data
+        declared = (
+            parse_api_version(manifest.get("required_rhapi_version"))
+            if isinstance(manifest, dict)
+            else None
+        )
+        catalog = load_catalog()
+        diagnostics = []
+        for source in context.python_sources or ():
+            guarded = guarded_attributes(source.tree)
+            accesses: list[tuple[ast.Attribute, RhapiProvenance]] = []
+            RhapiProvenanceAnalyzer(
+                lambda *_: None,
+                on_public_access=lambda node, provenance, found=accesses: found.append(
+                    (node, provenance)
+                ),
+            ).analyze(source.tree)
+            for node, provenance in accesses:
+                if id(node) in guarded:
+                    continue
+                evidence = lifecycle_evidence(
+                    provenance.path, declared, catalog, context.target_snapshot
+                )
+                if evidence is None:
+                    continue
+                target = (
+                    f"RotorHazard {evidence.snapshot['ref']} "
+                    f"({evidence.snapshot['channel']})"
+                    if context.target_snapshot
+                    else f"declared RHAPI {declared[0]}.{declared[1]}"
+                )
+                availability = (
+                    "is available but deprecated"
+                    if evidence.status == "deprecated"
+                    else "is documented as removed"
+                )
+                replacement = (
+                    f" Official replacement: rhapi.{evidence.replacement}."
+                    if evidence.replacement
+                    else ""
+                )
+                diagnostics.append(
+                    self.diagnostic(
+                        f"Public RHAPI member 'rhapi.{'.'.join(provenance.path)}' "
+                        f"{availability} for {target}.",
+                        path=source.relative_path,
+                        **locate_attribute(source.source, node),
+                        help_text=f"{evidence.message}{replacement} "
+                        f"Source: {evidence.source}",
                     )
                 )
         return diagnostics
