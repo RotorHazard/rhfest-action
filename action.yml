@@ -33,7 +33,6 @@ runs:
         INPUT_SELECT: ${{ inputs.select }}
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_TARGET: ${{ inputs.target }}
-        RHFEST_ACTION_REF: ${{ github.action_ref }}
         UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/rhfest-action-venv
         VIRTUAL_ENV: ""
-      run: GITHUB_ACTION_REF="$RHFEST_ACTION_REF" uv run --project "$GITHUB_ACTION_PATH" --python 3.13 --frozen --no-dev rhfest
+      run: uv run --project "$GITHUB_ACTION_PATH" --python 3.13 --frozen --no-dev rhfest

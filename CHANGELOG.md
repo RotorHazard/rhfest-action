@@ -14,7 +14,7 @@ RHFest releases can now publish the `rhfest` package to PyPI through Trusted Pub
 
 ### Consistent version reporting
 
-The Action, pre-commit hook, local CLI and published Docker image now install the same Python package and report its package version. SHA-pinned Actions show the Action reference separately instead of using it as the version. The Action continues to run its selected source ref.
+The Action, pre-commit hook, local CLI and published Docker image now install the same Python package and report its package version. SHA-pinned Actions report the release version instead of using the commit hash as the version. The Action continues to run its selected source ref.
 
 The package version is now part of normal release preparation alongside the changelog. Version detection no longer depends on the `RHFEST_VERSION` environment variable or Docker build argument.
 
