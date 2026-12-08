@@ -73,6 +73,28 @@ the corresponding Action inputs:
           ignore: "MAN002"
 ```
 
+## Standalone CLI
+
+RHFest's Python distribution is named `rhfest-action`; the installed command is
+`rhfest`. It requires Python 3.13 or newer. After a release is published to PyPI,
+replace `X.Y.Z` with that release version in these examples.
+
+Run without a permanent installation using uv (which can provision Python):
+
+```bash
+uvx --python 3.13 --from "rhfest-action==X.Y.Z" rhfest
+```
+
+Or install using pipx and an available Python 3.13 interpreter:
+
+```bash
+pipx install --python python3.13 "rhfest-action==X.Y.Z"
+rhfest --version
+```
+
+Run `rhfest` from the plugin repository root. The same selection flags,
+environment settings and exit statuses apply to the CLI and integrations.
+
 ## Pre-commit
 
 RHFest is also available as an official Docker-based pre-commit hook. Pin the

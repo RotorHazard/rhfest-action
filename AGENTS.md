@@ -31,6 +31,18 @@ Install the wheel and sdist separately in fresh environments outside the source 
 
 Publish the GitHub release as `vX.Y.Z` from the commit containing all release preparation changes, using the existing release branch and PR process. Release Drafter supplies the draft release notes.
 
-The existing `Publish Docker image` workflow runs on `release: published`. It builds the image using the package version in the tagged source and publishes it to GHCR. For stable releases it also updates the moving image and Action tags, such as `v3` and `v3.4`.
+The existing `Release` workflow (`.github/workflows/publish.yaml`) runs on `release: published`. Its PyPI job verifies that the release tag is exactly `v` followed by the package version, builds the wheel and sdist, verifies the installed wheel and bundled catalog, and publishes through Trusted Publishing. Use canonical package versions in release tags, including prereleases (for example `v3.4.0rc1`). Do not rewrite the version during publication.
 
-Verify that the workflow succeeds and that `docker run --rm ghcr.io/rotorhazard/rhfest-action:vX.Y.Z --version` reports the intended version before considering the release complete.
+PyPI setup is a one-time account-side step. Keep the existing distribution name `rhfest-action` and console command `rhfest`. Register a pending Trusted Publisher at https://pypi.org/manage/account/publishing/ with these fields:
+
+- PyPI project name: `rhfest-action`
+- GitHub owner: `RotorHazard`
+- Repository: `rhfest-action`
+- Workflow filename: `publish.yaml`
+- Environment: `release`
+
+Create the matching GitHub environment `release` before the first publication. The workflow uses OIDC with job-level `id-token: write`; no PyPI API token is needed. A pending publisher does not reserve the project name. After the first successful upload, confirm the project belongs to the intended PyPI maintainer/account.
+
+The same workflow independently builds the Docker image using the package version in the tagged source and publishes it to GHCR. For stable releases it also updates the moving image and Action tags, such as `v3` and `v3.4`.
+
+Verify both publication jobs succeed. Run `uvx --python 3.13 --from "rhfest-action==X.Y.Z" rhfest --version` and `docker run --rm ghcr.io/rotorhazard/rhfest-action:vX.Y.Z --version` to confirm the published versions before considering the release complete. If one publication job fails, retry that failed job rather than rerunning a successful immutable PyPI upload.

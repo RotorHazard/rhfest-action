@@ -13,6 +13,12 @@ dependencies = [
 [project.scripts]
 rhfest = "rhfest.core:main"
 
+[project.urls]
+Repository = "https://github.com/RotorHazard/rhfest-action"
+Documentation = "https://github.com/RotorHazard/rhfest-action#readme"
+"Bug Tracker" = "https://github.com/RotorHazard/rhfest-action/issues"
+Changelog = "https://github.com/RotorHazard/rhfest-action/blob/develop/CHANGELOG.md"
+
 [build-system]
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
