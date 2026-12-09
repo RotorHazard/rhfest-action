@@ -9,7 +9,7 @@
     "column": 16,
     "end_line": 7,
     "end_column": 30,
-    "help": "Review required_rhapi_version or provide an older-API fallback. Source: https://github.com/RotorHazard/RotorHazard/blob/ac20904737d7e85285aaccf9eb39b980c9622057/src/server/RHAPI.py"
+    "help": "Review required_rhapi_version or provide an older-API fallback. Source: https://github.com/RotorHazard/RotorHazard/blob/ac20904737d7e85285aaccf9eb39b980c9622057/src/server/RHAPI.py#L816-L827"
   },
   {
     "code": "RH004",
@@ -21,7 +21,7 @@
     "column": 57,
     "end_line": 9,
     "end_column": 69,
-    "help": "declared minimum RHAPI 1.2: Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.2.0): https://github.com/RotorHazard/RotorHazard/blob/ba713ed2994912184836862bebc24621dd600b5c/src/server/RHAPI.py. observed stable RotorHazard v4.2.0 (RHAPI 1.2): Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.2.0): https://github.com/RotorHazard/RotorHazard/blob/ba713ed2994912184836862bebc24621dd600b5c/src/server/RHAPI.py. observed stable RotorHazard v4.2.1 (RHAPI 1.2): Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.2.1): https://github.com/RotorHazard/RotorHazard/blob/cf12688163f2f061c79198beb25c540f8a643a47/src/server/RHAPI.py. observed stable RotorHazard v4.3.0 (RHAPI 1.3): Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.3.0): https://github.com/RotorHazard/RotorHazard/blob/6885880955f9060394f88f1a81c2830b8827a402/src/server/RHAPI.py. observed stable RotorHazard v4.3.1 (RHAPI 1.3): Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.3.1): https://github.com/RotorHazard/RotorHazard/blob/e757c1dd8860eea260305b7435e029b8b7d0f9d0/src/server/RHAPI.py. Review arguments or a compatibility fallback; this advice does not require raising the manifest minimum."
+    "help": "declared minimum RHAPI 1.2: Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.2.0): https://github.com/RotorHazard/RotorHazard/blob/ba713ed2994912184836862bebc24621dd600b5c/src/server/RHAPI.py#L1340-L1341. observed stable RotorHazard v4.2.0 (RHAPI 1.2): Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.2.0): https://github.com/RotorHazard/RotorHazard/blob/ba713ed2994912184836862bebc24621dd600b5c/src/server/RHAPI.py#L1340-L1341. observed stable RotorHazard v4.2.1 (RHAPI 1.2): Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.2.1): https://github.com/RotorHazard/RotorHazard/blob/cf12688163f2f061c79198beb25c540f8a643a47/src/server/RHAPI.py#L1342-L1343. observed stable RotorHazard v4.3.0 (RHAPI 1.3): Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.3.0): https://github.com/RotorHazard/RotorHazard/blob/6885880955f9060394f88f1a81c2830b8827a402/src/server/RHAPI.py#L1432-L1433. observed stable RotorHazard v4.3.1 (RHAPI 1.3): Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.3.1): https://github.com/RotorHazard/RotorHazard/blob/e757c1dd8860eea260305b7435e029b8b7d0f9d0/src/server/RHAPI.py#L1432-L1433. Review arguments or a compatibility fallback; this advice does not require raising the manifest minimum."
   },
   {
     "code": "RH005",

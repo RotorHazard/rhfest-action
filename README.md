@@ -261,6 +261,8 @@ releases, including patch releases sharing an API version. A compatible newer
 release does not cancel a minimum finding; a valid minimum does not prove the
 call works in every later release. Equivalent failures are grouped into one
 warning per call and reason, with the affected snapshots and source evidence.
+Availability and signature evidence links directly to the member's definition
+lines in the pinned upstream commit; aliases also link their canonical definition.
 
 `RH005` gives modernization advice from explicit upstream deprecation/removal
 evidence in the latest bundled stable release of the applicable API major,

@@ -87,6 +87,56 @@ observations remain usable for plugins that declare a development-only API
 version after upstream moves on. Absence from a snapshot alone is not evidence
 of deprecation.
 
+## Member source provenance
+
+Schema 3 retains semantic definition variants and adds a `sources` map to each
+variant. Its keys are the variant's exact snapshot IDs; each value records
+one-based, inclusive `line` and `end_line` coordinates. Each reference resolves
+through that snapshot's existing immutable commit, source URL and SHA-256. URLs
+are stored once per snapshot rather than repeated for every member. Snapshots
+also record the pinned source's `line_count` to bound every span.
+
+For example, a variant may contain:
+
+```json
+"sources": {
+  "v4.2.0": {"line": 120, "end_line": 128},
+  "v4.2.1": {"line": 124, "end_line": 132}
+}
+```
+
+These are illustrative coordinates. Real coordinates come only from the AST of
+the pinned source. A method/property span includes its decorators through the
+last body statement. Root attributes and aliases point to their explicit
+constructor assignment. Identical semantic definitions remain grouped even when
+their locations differ between snapshots. Signature checking of an alias links
+both its assignment and the canonical method definition, without rebinding the
+receiver or treating the canonical method as a replacement recommendation.
+
+RH003 availability/introduction evidence and RH004 signature evidence use
+commit-pinned GitHub links with `#Lstart-Lend` anchors, or `#Lstart` for a single
+line. Absence has no definition span: a mixed-availability finding provides
+precise present-definition links and whole-file snapshot references for reviewed
+absence, without inventing a missing-member location.
+
+Definition provenance is distinct from lifecycle evidence. RH005 still cites
+the exact explicit `Deprecated.` comment line or the separately reviewed removal
+notice. A definition span alone establishes neither deprecation, removal nor a
+replacement. Direct deprecation markers must lie inside their recorded method
+span; aliases retain the canonical method's marker and source line.
+
+New generation must record a bounded span for every member/snapshot reference.
+Partial maps, missing source sizes, invalid/reversed/out-of-file coordinates and
+contradictory marker locations are rejected. Incomplete extraction fails before
+the updater can replace the existing catalog. Rendering and reproduction remain
+deterministic and offline. No upstream module is imported or executed.
+
+The metadata is additive: existing schema-3 readers can ignore it. This loader
+also accepts older schema-3 catalogs without any member source maps or source
+line counts, using only their immutable whole-file links. It never guesses
+precise lines for legacy data. New source metadata must be complete across the
+catalog; partially removed metadata is not interpreted as legacy coverage.
+
 ## Public method aliases
 
 The extractor resolves explicit root assignments such as

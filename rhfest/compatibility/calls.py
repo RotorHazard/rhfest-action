@@ -5,6 +5,7 @@ import inspect
 from dataclasses import dataclass
 
 from rhfest.compatibility.catalog import api_snapshots
+from rhfest.compatibility.provenance import member_evidence
 from rhfest.compatibility.resolver import member_coverage
 
 
@@ -116,7 +117,7 @@ def incompatible_snapshots(
     return CallMismatch(
         reason,
         node,
-        evidence,
+        member_evidence(path, evidence, catalog),
         tuple(
             dict.fromkeys(
                 str(signature).replace("=Ellipsis", "=...")

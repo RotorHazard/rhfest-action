@@ -145,6 +145,10 @@ and required API versions, source range, and immutable upstream source reference
 Warnings do not change the process exit status. Normal `select` and `ignore`
 configuration applies, including `--ignore RH003`.
 
+Availability evidence links present members to their recorded commit-pinned
+definition spans. Reviewed absence links to the whole snapshot source, since a
+missing member has no definition location.
+
 RH003 consumes RH000's cached ASTs and the public-path provenance shared with
 RH001. It recognizes direct access, callback parameters named `rhapi`, and simple
 local root, namespace, and member aliases. Reassignment and ambiguous branch
@@ -210,11 +214,17 @@ Prerelease/development snapshots do not generate release advice.
 
 Equivalent binding errors for the same call and source token are grouped into
 one warning, distinguishing the declared minimum and named stable snapshots.
-The evidence retains each scope's signatures and immutable source URL. Different
+The evidence retains each scope's signatures and immutable source URL with the
+member definition's exact line span. Alias evidence also links the assignment and
+canonical definition separately. Different
 binding errors remain separate, in minimum-first then numeric release order.
 Unknown signatures, missing members, properties, unresolved calls and incomplete
 coverage supply no signature proof. Absence is never treated as documented
 removal, and no neighboring release supplies a missing signature.
+
+Member source coordinates describe upstream code; the reported diagnostic range
+still locates the plugin call or keyword. Missing-member evidence has no invented
+source span. See [member source provenance](rhapi-catalog.md#member-source-provenance).
 
 RH004 consumes the shared context-local provenance analysis, including simple
 root, namespace and bound-method aliases. It preserves the alias name and source
