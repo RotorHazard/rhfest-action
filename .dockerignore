@@ -1,6 +1,0 @@
-custom_plugins
-
-.venv
-.ruff_cache
-.pytest_cache
-.mypy_cache

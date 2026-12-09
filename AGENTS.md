@@ -23,17 +23,16 @@ uv run --group dev pre-commit run --all-files
 uv run --group dev pre-commit validate-manifest .pre-commit-hooks.yaml
 uv build --no-sources
 uv run rhfest --version
-docker build -t rhfest-release-check .
-docker run --rm rhfest-release-check --version
+uv run --no-project --python 3.12 python scripts/check_artifacts.py
 ```
 
-Install the wheel and sdist separately in fresh environments outside the source checkout. Verify `rhfest --version`, `python -m rhfest.core --version`, successful and failing plugin validation, and loading the bundled RHAPI catalog. Both artifacts, the local CLI and the locally built image must report `vX.Y.Z`. The Action and hook install the selected source, so they can also validate prepared changes before publication.
+Install the wheel and sdist separately in fresh environments outside the source checkout. Verify `rhfest --version`, `python -m rhfest.core --version`, successful and failing plugin validation, and loading the bundled RHAPI catalog. Both artifacts and the local CLI must report `vX.Y.Z`. The Action and hook install the selected source, so they can also validate prepared changes before publication.
 
 ## Publication
 
 Publish the GitHub release as `vX.Y.Z` from the commit containing all release preparation changes, using the existing release branch and PR process. Release Drafter supplies the draft release notes.
 
-The existing `Release` workflow (`.github/workflows/publish.yaml`) runs on `release: published`. Its PyPI job verifies that the release tag is exactly `v` followed by the package version, builds the wheel and sdist, verifies the installed wheel and bundled catalog, and publishes through Trusted Publishing. Use canonical package versions in release tags, including prereleases (for example `v3.4.0rc1`). Do not rewrite the version during publication.
+The existing `Release` workflow (`.github/workflows/publish.yaml`) runs on `release: published`. Its PyPI job verifies that the release tag is exactly `v` followed by the package version, builds the wheel and sdist, verifies both installed distributions and their bundled catalog, and publishes through Trusted Publishing. Use canonical package versions in release tags, including prereleases (for example `v3.4.0rc1`). Do not rewrite the version during publication.
 
 PyPI setup is a one-time account-side step. The distribution and console command are both named `rhfest`. Register a pending Trusted Publisher at https://pypi.org/manage/account/publishing/ with these fields:
 
@@ -45,6 +44,6 @@ PyPI setup is a one-time account-side step. The distribution and console command
 
 Create the matching GitHub environment `release` before the first publication. The workflow uses OIDC with job-level `id-token: write`; no PyPI API token is needed. A pending publisher does not reserve the project name. After the first successful upload, confirm the project belongs to the intended PyPI maintainer/account.
 
-The same workflow independently builds the Docker image using the package version in the tagged source and publishes it to GHCR. For stable releases it also updates the moving image and Action tags, such as `v3` and `v3.4`.
+After successful PyPI publication, stable releases update their moving major/minor Action tags, such as `v4` and `v4.0`. Prereleases do not move these tags. New Docker images are no longer built or published. Historical images, v3 release refs and moving v3 tags remain untouched.
 
-Verify both publication jobs succeed. Run `uvx --python 3.12 rhfest@X.Y.Z --version` and `docker run --rm ghcr.io/rotorhazard/rhfest-action:vX.Y.Z --version` to confirm the published versions before considering the release complete. If one publication job fails, retry that failed job rather than rerunning a successful immutable PyPI upload.
+Verify PyPI publication and the Action tag update succeed. Run `uvx --python 3.12 rhfest@X.Y.Z --version` and check that stable major/minor Action tags point to the released commit. If the tag update fails after publication, retry only that job rather than rerunning a successful immutable PyPI upload. Consumer migration status is tracked in #403; do not remove historical images or publish a new image to keep that migration open.

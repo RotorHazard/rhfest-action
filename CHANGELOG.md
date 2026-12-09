@@ -12,6 +12,9 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 - Runtime target selection is removed. Delete `with.target`, CLI/pre-commit
   `--target` arguments and `RHFEST_TARGET`/`INPUT_TARGET` environment settings.
   There is no replacement setting or manifest field.
+- Docker images are no longer published starting with v4.0.0. Replace direct
+  image usage with the pinned CLI, native Action or Python hook. Historical
+  images and v3 release refs remain available.
 
 When upgrading the hook ref, keep the same repository URL, hook ID, stages and
 selector arguments. If needed, set `language_version: python3.12` to select an

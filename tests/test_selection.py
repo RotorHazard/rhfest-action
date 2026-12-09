@@ -184,7 +184,7 @@ def test_action_input_environment_uses_the_same_selectors(
     repository_factory: Callable[[dict[str, Any], str], Path],
     valid_manifest: dict[str, Any],
 ) -> None:
-    """Docker Action INPUT values feed the same validated configuration path."""
+    """Native Action INPUT values feed the same validated configuration path."""
     valid_manifest["domain"] = "different"
     repository = repository_factory(valid_manifest)
     monkeypatch.setenv("GITHUB_WORKSPACE", str(repository))

@@ -74,9 +74,13 @@ def test_detect_base_path_uses_current_directory(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """Pre-commit's Docker hook runs with the repository as working directory."""
+    """The CLI and native hook validate cwd even when a legacy /repo exists."""
     monkeypatch.delenv("GITHUB_WORKSPACE", raising=False)
     monkeypatch.chdir(tmp_path)
+    original_is_dir = Path.is_dir
+    monkeypatch.setattr(
+        Path, "is_dir", lambda path: path == Path("/repo") or original_is_dir(path)
+    )
 
     assert detect_base_path() == tmp_path.resolve()
 
