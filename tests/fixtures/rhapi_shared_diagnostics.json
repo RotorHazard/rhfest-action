@@ -1,0 +1,50 @@
+[
+  {
+    "code": "RH003",
+    "severity": "warning",
+    "message": "Public RHAPI member 'rhapi.db.pilotrun_alter' requires RHAPI 1.7; the manifest declares 1.2.",
+    "family": "RH",
+    "path": "custom_plugins/example/__init__.py",
+    "line": 7,
+    "column": 16,
+    "end_line": 7,
+    "end_column": 30,
+    "help": "Review required_rhapi_version or provide an older-API fallback. Source: https://github.com/RotorHazard/RotorHazard/blob/ac20904737d7e85285aaccf9eb39b980c9622057/src/server/RHAPI.py"
+  },
+  {
+    "code": "RH004",
+    "severity": "warning",
+    "message": "Call to 'rhapi.filters.add' is incompatible with RHAPI 1.2: unexpected keyword argument 'with_context'.",
+    "family": "RH",
+    "path": "custom_plugins/example/__init__.py",
+    "line": 9,
+    "column": 57,
+    "end_line": 9,
+    "end_column": 69,
+    "help": "Known bound signature(s): (hook, name, fn, priority=...). Source (stable, v4.2.0): https://github.com/RotorHazard/RotorHazard/blob/ba713ed2994912184836862bebc24621dd600b5c/src/server/RHAPI.py. Check arguments, the declared API, or a fallback."
+  },
+  {
+    "code": "RH005",
+    "severity": "warning",
+    "message": "Public RHAPI member 'rhapi.config.get_item' is available but deprecated for RotorHazard v4.3.0 (stable).",
+    "family": "RH",
+    "path": "custom_plugins/example/__init__.py",
+    "line": 10,
+    "column": 16,
+    "end_line": 10,
+    "end_column": 24,
+    "help": "Deprecated. Retain for compatibility in v4. Was used internally but changed before documented. Source: https://github.com/RotorHazard/RotorHazard/blob/6885880955f9060394f88f1a81c2830b8827a402/src/server/RHAPI.py#L1304"
+  },
+  {
+    "code": "RH005",
+    "severity": "warning",
+    "message": "Public RHAPI member 'rhapi.config.get_item' is available but deprecated for RotorHazard v4.3.0 (stable).",
+    "family": "RH",
+    "path": "custom_plugins/example/__init__.py",
+    "line": 12,
+    "column": 20,
+    "end_line": 12,
+    "end_column": 28,
+    "help": "Deprecated. Retain for compatibility in v4. Was used internally but changed before documented. Source: https://github.com/RotorHazard/RotorHazard/blob/6885880955f9060394f88f1a81c2830b8827a402/src/server/RHAPI.py#L1304"
+  }
+]

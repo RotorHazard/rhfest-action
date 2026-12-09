@@ -5,6 +5,13 @@ methods and minimum versions. The catalog is shipped in
 `rhfest/compatibility/data/catalog.json`; ordinary validation, Docker, and
 pre-commit runs do not contact GitHub or execute RotorHazard code.
 
+RH003–RH005 share a context-local cache of source provenance, public accesses,
+calls and compatibility guards. This reduces repeated source analysis without
+changing catalog selection, compatibility evidence or diagnostic ordering.
+The cache stores facts for an exact parsed source snapshot; it never shares
+results across validation contexts or caches manifest/target decisions. See the
+[rule authoring contract](rules.md#adding-a-rule) for details.
+
 ## Data and coverage
 
 Schema 3 stores stable releases, prereleases, and official default-branch
