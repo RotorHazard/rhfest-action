@@ -1,0 +1,18 @@
+raise RuntimeError('upstream must never execute')
+API_VERSION_MAJOR = 1
+API_VERSION_MINOR = 2
+class RHAPI:
+    def __init__(self):
+        self.db = DatabaseAPI()
+        self.change = self.db.change
+class DatabaseAPI:
+    @classmethod
+    def change(cls, pilot, /, *, enabled=True):
+        """Keep the receiver binding explicit."""
+        return pilot
+    def legacy(self):
+        # Deprecated. Retained for old plugins.
+        pass
+    @property
+    def pilots(self):
+        return []

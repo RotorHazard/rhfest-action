@@ -1,10 +1,13 @@
 """Shared models for RHFest validation rules and diagnostics."""
 
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from rhfest.compatibility.analysis import RhapiAnalysis
 
 
 class Severity(StrEnum):
@@ -107,7 +110,9 @@ class ValidationContext:
     manifest_source: str | None = None
     manifest_document: ManifestDocument | None = None
     python_sources: tuple[PythonSource, ...] | None = None
-    target_snapshot: str | None = None
+    rhapi_analyses: dict[str, "RhapiAnalysis"] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
 
     @property
     def manifest_data(self) -> Any | None:

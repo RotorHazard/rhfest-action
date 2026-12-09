@@ -3,23 +3,15 @@
   "timezone": "Europe/Amsterdam",
   "schedule": ["before 6am every weekday"],
   "rebaseWhen": "behind-base-branch",
-  "dependencyDashboard": true,
+  "dependencyDashboard": {
+    "enabled": true
+  },
   "labels": ["dependencies"],
   "lockFileMaintenance": {
     "enabled": true,
     "automerge": true
   },
   "commitMessagePrefix": "⬆️",
-  "ignoreDeps": ["ghcr.io/astral-sh/uv"],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["/^Dockerfile$/"],
-      "matchStrings": ["ARG PYTHON_VERSION=(?<currentValue>\\d+\\.\\d+)"],
-      "datasourceTemplate": "github-tags",
-      "depNameTemplate": "python/cpython"
-    }
-  ],
   "packageRules": [
     {
       "matchManagers": ["pep621"],
@@ -46,15 +38,6 @@
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["minor", "patch"],
       "automerge": true
-    },
-    {
-      "matchDepNames": ["python/cpython"],
-      "extractVersion": "^v(?<version>\\d+\\.\\d+)\\.\\d+$"
-    },
-    {
-      "matchDepNames": ["python/cpython"],
-      "groupName": "Python base version",
-      "matchUpdateTypes": ["minor", "patch"]
     }
   ]
 }

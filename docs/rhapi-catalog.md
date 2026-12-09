@@ -1,104 +1,112 @@
 # RHAPI compatibility catalog
 
-The compatibility rules use generated data rather than a handwritten table of
-methods and minimum versions. The catalog is shipped in
-`rhfest/compatibility/data/catalog.json`; ordinary validation, Docker, and
-pre-commit runs do not contact GitHub or execute RotorHazard code.
+RH003–RH005 use `rhfest/compatibility/data/catalog.json`, bundled with RHFest.
+Validation is offline and never imports or executes RotorHazard code. For how
+this evidence affects diagnostics, see the [rule reference](rules.md#rh003--minimum-api-requirement).
 
 ## Data and coverage
 
-Schema 3 stores stable releases, prereleases, and official default-branch
-observations as distinct snapshots. Each snapshot records its channel, ref,
-immutable upstream commit, RHAPI major/minor, SHA-256 of the UTF-8 source, and immutable
-source URL. Public root and namespace members retain per-snapshot availability.
-Development identities contain the commit SHA, so later refreshes retain older
-observations instead of rewriting their evidence.
-Identical definitions are grouped to keep generated diffs reviewable. Method
-definitions include parameter names, positional/keyword categories, required
-parameters, and variadic flags. Properties and attributes are distinguished from
-methods. Arbitrary decorators yield an unknown signature; they are not assumed
-to preserve the wrapped function's call contract.
-
 The catalog covers public definitions and explicit namespace construction in
-`src/server/RHAPI.py` from semantic published releases starting with RotorHazard
-4.0.0 and the official development branch. Early 4.0.0 prereleases predate the
-supported versioned API and are excluded. It does not claim coverage of private
-internals, dynamically created
-members, external namespace implementations, arbitrary object attributes,
-events, enumeration values, or behavior. Structural changes and unknown
-inheritance require an extractor review rather than silently dropping a
-namespace. A changed schema version is rejected explicitly by the runtime loader.
+`src/server/RHAPI.py` from official semantic releases starting with RotorHazard
+4.0.0, plus pinned default-branch observations. Early 4.0.0 prereleases without
+the versioned API are excluded. Private internals, dynamic members, external
+namespace implementations, events, enumeration values and behavior are outside
+coverage.
 
-`SUPPORTED_API_MAJORS` in `rhfest/compatibility/catalog.py` is an explicit review
-boundary. Newly observed major versions can be stored, but RH003 does not assume
-cross-major compatibility or automatically enable a new major. API minors are
-compared numerically; gaps such as 1.6 without a covered release are not filled
-by extrapolation.
+Schema 3 keeps stable, prerelease and development snapshots distinct. Each
+records its ref, immutable commit, API major/minor, source URL and SHA-256.
+Development identities include the commit so refreshes preserve older evidence.
+Members retain snapshot-specific availability and semantic definition variants,
+including parameter categories, required arguments and variadic flags.
 
-Different RotorHazard releases can expose the same RHAPI version. The catalog
-keeps those snapshots distinct. RH003 compares API minima only: an API member
-added without an API version increment cannot be assigned a higher API minimum
-reliably. Development-only members are reported as development observations,
-even when upstream has not incremented the API constant yet. Published evidence
-is preferred when checking a published API contract: a historical development
-snapshot must not lower a released member's minimum. Earlier development
-observations remain usable for plugins that declare a development-only API
-version after upstream moves on. Absence from a snapshot alone is not evidence
-of deprecation.
+`SUPPORTED_API_MAJORS` in `rhfest/compatibility/catalog.py` defines the reviewed
+major boundary. New majors require review; missing API minors are not inferred.
+For exact-API minimum checks, stable snapshots take precedence over prerelease
+and then development snapshots. Newer-release signature and lifecycle advice
+uses official stable releases only. Missing members, unknown signatures and
+uncovered API versions remain distinct.
+
+## Member source provenance
+
+Each definition variant has a `sources` map keyed by snapshot ID, containing
+one-based inclusive `line` and `end_line` values. Snapshots carry a `line_count`
+to bound these spans. Method/property spans include decorators and the body;
+root attributes and aliases point to constructor assignments. Line shifts do
+not split otherwise identical semantic definitions.
+
+RH003/RH004 render commit-pinned definition links; alias calls also link the
+canonical method. Missing members have no definition location and use whole-file
+references. Definition locations establish no lifecycle status: RH005 keeps its
+separate explicit comment or removal-notice evidence.
+
+New generation requires complete, bounded source metadata for every reference.
+Partial maps, invalid coordinates and direct deprecation markers outside their
+method span are rejected. Legacy schema-3 catalogs without source maps or line
+counts still load with whole-file links; precise locations are never guessed.
+
+## Public method aliases
+
+Explicit root assignments such as `self.__ = self.language.__` resolve in
+constructor order to already known bound methods. Aliases retain their own
+availability and public name, the canonical target in optional `alias_of`
+metadata, and its bound signature and deprecation evidence. Alias chains are
+flattened and the receiver is stripped only once.
+
+Missing/forward/cyclic targets, dynamic lookups, rebound roots and unsupported
+mutations remain unresolved. Properties and namespaces are not assumed callable.
+The loader checks canonical targets, signatures and lifecycle metadata in every
+referenced snapshot. A canonical method's removal does not establish a removal
+notice for its alias.
+
+## Verified forwarding decorators
+
+The extractor recognizes `callWithDatabaseWrapper` only when its complete AST
+matches the reviewed implementation: `functools.wraps`, database-session context
+and unchanged `func(self, *args, **kwargs)` forwarding. A matching name alone is
+insufficient. Changed implementations, ambiguous bindings and unsupported
+stacks leave signatures unknown.
+
+Verified instance methods and an outer `classmethod` preserve the underlying
+argument categories. Combining the wrapper with `staticmethod`, placing it
+outside `classmethod`, repeating it or calling it as a decorator factory remains
+unknown. Plain static/class methods retain normal binding semantics; properties
+have unknown call signatures. New wrapper implementations require review,
+regression tests and regeneration.
 
 ## Lifecycle evidence
 
-RH005 reads lifecycle evidence from the same bundled catalog. The extractor
-recognizes an unconditional leading method-body comment starting with
-`Deprecated.` and retains the exact message and source line. Conditional
-warnings, argument notes, and arbitrary occurrences of words such as
-"deprecated" or "removed" are not member-wide evidence. New annotation formats
-need an extractor review and tests.
+The extractor accepts an unconditional leading method-body comment starting
+with `Deprecated.` and retains the exact message and line. Conditional warnings
+and parameter notes do not deprecate an entire member. Replacements must be
+explicitly named in the evidence.
 
-The current pinned upstream sources explicitly deprecate `config.config`,
-`config.get_item`, and `config.set_item` starting in the covered RHAPI 1.3
-snapshots. Their comments provide no explicit replacement suggestion, so RH005
-does not invent one. Conditional migration warnings in `db.option` and
-`db.option_set` do not deprecate those entire methods.
+Reviewed removals are maintained in `rhfest/compatibility/data/removals.json`
+and embedded in the generated catalog. Each record requires:
 
-Verified removals are maintained in `rhfest/compatibility/data/removals.json`;
-this input is part of RHFest, not a separately distributed catalog. The list is
-currently empty: no reviewed upstream removal is claimed. A reviewed record
-must provide:
+- `member` and explicit affected `snapshots`;
+- official source `commit`, `path` and UTF-8 `sha256`;
+- one-based `line`, exact `quote` and immutable `source` URL with its line anchor;
+- optional `replacement`, only when named in the official quote.
 
-- `member` and explicit affected `snapshots` (bundled snapshot IDs).
-- Official source `commit`, `path`, and the source file's UTF-8 `sha256`.
-- One-based `line`, exact `quote` (possibly multiple lines), and immutable
-  `source` URL including its line anchor. The notice must explicitly mention
-  the member and removal.
-- Optional `replacement`, included only when named in the official quote.
-
-The updater verifies the pinned notice source, digest, and quote before
-publishing any generated data. Unknown snapshots, duplicate records, and notices
-that contradict member availability fail generation. It never interprets
-absence as a removal notice or extends notices to unreviewed future snapshots.
-The validated notices are embedded in `catalog.json`; normal validation does
-not fetch or parse upstream sources. See the [RH005 rule](rules.md#rh005--api-lifecycle-evidence)
-for default and explicit target semantics.
+The updater verifies the source, digest and quote. Unknown snapshots, duplicate
+records and notices contradicting member availability fail generation. Absence
+alone never establishes removal, and evidence is not extended to unreviewed
+snapshots. The current reviewed removal list is empty.
 
 ## Reproduce the pinned catalog offline
 
-Use a RotorHazard Git checkout containing the pinned commits. No checkout or
-execution of the upstream Python is performed:
+Use a RotorHazard Git checkout containing the pinned commits:
 
 ```bash
 uv run python -m rhfest.compatibility.update \
   --repository ../RotorHazard --check
 ```
 
-Without `--refresh`, the updater uses only the committed snapshot pins and
-`git show`. `--check` exits nonzero when regenerated data differs and never
-writes output. This can be used when reviewing an RHFest release without
-depending on the current upstream branch or GitHub availability.
+Without `--refresh`, generation uses committed pins and `git show`, without
+checking out or executing upstream code. `--check` exits nonzero on differences
+and never writes output.
 
 ## Discover new official snapshots
-
-Fetch new RotorHazard objects into the source checkout, then explicitly refresh:
 
 ```bash
 git -C ../RotorHazard fetch origin --tags
@@ -107,73 +115,34 @@ uv run python -m rhfest.compatibility.update \
   --repository ../RotorHazard --refresh
 ```
 
-Refresh paginates official GitHub releases and resolves their tags against the
-official remote, including annotated-tag peeling. It also discovers the official
-default branch and pins the last commit that changed `RHAPI.py`, avoiding
-updates for unrelated upstream commits. Drafts and non-semantic historical tags
-are outside this catalog. Previous development snapshots are preserved.
-Schema-1 and schema-2 pins migrate explicitly; unknown future schemas require review.
-`GH_TOKEN` or `GITHUB_TOKEN` may provide authentication; neither is needed for
-offline checks.
+Refresh discovers official releases, resolves tags including annotated tags,
+and pins the default branch's last `RHAPI.py` change. Drafts and non-semantic
+historical tags are excluded; earlier development observations are retained.
+`GH_TOKEN` or `GITHUB_TOKEN` may authenticate discovery; offline checks need
+neither. Older schema-1/2 pins migrate explicitly; future schemas require review.
 
-Generation must finish for every selected source before atomically replacing
-the existing catalog. Network errors, missing commits, malformed versions,
-unsupported constructors/inheritance, or changed source layout leave the
-previous catalog intact. Fetch the missing source or extend the extractor and
-its tests, then rerun the update; do not delete failed releases to hide gaps.
+Generation replaces the catalog atomically only after every selected source
+succeeds. Missing commits, network failures, unsupported constructors/inheritance
+or changed source layout leave the previous catalog intact. Fetch missing
+objects or extend the extractor and its tests; do not hide gaps by deleting
+failed releases.
 
-Review new definitions, source provenance, and API major coverage before
-committing the generated diff. Run Ruff, pytest, and the offline reproduction
-check. Updating this data and releasing a new RHFest version is intentional:
-the same RHFest version should produce the same result tomorrow.
+Review definitions, source spans, snapshot channels and API-major coverage.
+Run Ruff, pytest and the offline reproduction check before committing.
 
 ## Weekly maintenance
 
-`.github/workflows/refresh-rhapi-catalog.yaml` runs on Mondays at 06:17 UTC
-and supports manual dispatch. The schedule becomes active once the workflow is
-present on the repository's default branch. It prepares updates against
-`develop` and skips verification and PR creation when the generated catalog is
-unchanged. Otherwise it reproduces the catalog offline, runs Ruff and pytest,
-and opens a draft PR using `.github/PULL_REQUEST_TEMPLATE/rhapi-catalog.md`. An existing open maintenance PR
-is updated on the same branch. It uses the repository token and needs no new
-secret. GitHub may require a maintainer to approve workflow runs originating
-from that token's PR events; the maintenance job runs the checks itself before
-opening the PR.
-
-Regular CI and lint workflows run on PRs and pushes to `main`/`develop`, avoiding
-duplicate feature-branch push and PR runs. Superseded runs are cancelled.
-
-The job never merges, force-pushes, or publishes an RHFest release. It preserves
-existing branch commits and merges `develop`; conflicts fail for manual review.
-Review snapshot channels, definitions, and source provenance before merging.
-Changed upstream structures or new API majors need extractor/compatibility
-review and focused tests. Catalog updates only affect users after an RHFest
-release; pin an exact release tag or commit for reproducible plugin checks.
+`.github/workflows/refresh-rhapi-catalog.yaml` runs Mondays at 06:17 UTC once on
+the default branch, and supports manual dispatch. Changed data is reproduced
+offline and checked with Ruff and pytest before a draft PR against `develop`.
+Unchanged catalogs produce no PR. The job updates its existing maintenance
+branch, merges `develop` without force-pushing, and leaves conflicts for review.
+It neither merges PRs nor publishes releases.
 
 ## Catalog updates and RHFest releases
 
-The bundled catalog belongs to the pinned RHFest release or commit. Merging a
-catalog PR does not update existing Action tags or Docker images: users receive
-it with a subsequent RHFest release. Catalog changes can wait for the next
-regular release; each catalog PR does not require its own RHFest release.
-Updating a catalog without changing the engine still changes its
-available evidence, so immutable RHFest tags and images must not be overwritten.
-
-Keep distribution bundled with RHFest. Validation uses only the included
-catalog, with no runtime downloads, remote cache, or separate catalog versions
-for users to manage. Weekly maintenance prepares reviewed changes for a future
-release; it does not change the behavior of an already released RHFest version.
-
-## Rules and follow-up work
-
-- [Catalog foundation #386](https://github.com/RotorHazard/rhfest-action/issues/386).
-- [RH003 #387](https://github.com/RotorHazard/rhfest-action/issues/387): warning-only
-  checks for unguarded public member introductions newer than the declared API.
-- [RH004 #388](https://github.com/RotorHazard/rhfest-action/issues/388): call
-  signature compatibility, including parameters added to existing methods.
-- [RH005 #389](https://github.com/RotorHazard/rhfest-action/issues/389): verified
-  official deprecations/removals and explicit target-version semantics.
-
-RH003, RH004, and RH005 use the bundled catalog for member introductions, call
-signature compatibility, and explicit lifecycle evidence respectively. None of
-these rules certifies behavioral or complete runtime compatibility.
+Catalog changes reach users through a subsequent RHFest release; they can wait
+for the next regular release. There are no runtime downloads or separate
+catalog versions for users to manage. Merging a catalog PR does not change an
+already released version. Preserve immutable release refs and images so pinned
+validation remains reproducible.

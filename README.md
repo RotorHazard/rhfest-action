@@ -1,278 +1,143 @@
-# RHFest Action
+# RHFest
 
-A reusable GitHub Action that validates the repository structure and `manifest.json` files for RotorHazard plugins. Validation runs through a shared rule engine and reports stable rule codes in local output and **GitHub-friendly annotations**.
+RHFest validates RotorHazard plugin structure, `manifest.json` and Python source.
+Run it as a GitHub Action, a pre-commit hook or a standalone CLI. Errors fail
+validation; advisory warnings help you review RHAPI compatibility and LED effects.
 
-## 🛠️ Features
+## GitHub Action
 
-- ✅ Schema validation for keys in `manifest.json`
-- ✅ Plugin repository structure validation
-  - 📁 Presence of `custom_plugins` folder
-  - 📁 Presence of single plugin domain folder
-  - 📄 Presence of `manifest.json` file
-  - 🔁 Plugin domain folder matches the `domain` in `manifest.json`
-- ✅ RotorHazard-specific Python linting
-  - 🔒 Detects private `_racecontext` access through RHAPI and simple aliases
-  - 🌳 Uses reusable AST analysis instead of text matching
-- 🚨 GitHub Action annotations for validation errors
-- ⚠️ Warning diagnostics that do not fail validation
-- 🐳 Docker image for local testing (manual or pre-commit)
-- 📋 Validates for example:
-  - **domain** format (e.g., lowercase letters, numbers, underscores)
-  - **version** [semver](https://semver.org) format (e.g., `X.Y.Z`)
-  - **dependencies** using the [version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/#id5) format (e.g., `==X.Y.Z`)
-  - **documentation_uri** URL format
-
-## 🚀 How to Use
-
-Create a file `.github/workflows/validate.yml` in your plugin repository with the following content:
+Add `.github/workflows/validate.yml` to your plugin repository:
 
 ```yaml
-name: Validate Plugin Manifest
-
+name: Validate plugin
 on:
   push:
   pull_request:
 
 jobs:
   validate:
-    name: Run RHFest validation
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Run RHFest validation
-        uses: RotorHazard/rhfest-action@v3.2.2
+      - uses: actions/checkout@v7
+      - uses: RotorHazard/rhfest-action@vX.Y.Z
 ```
 
-Pinning a complete release tag keeps validation reproducible. Moving tags are
-also available for users who prefer automatic compatible updates:
+Replace `vX.Y.Z` with a published release tag. The native integrations require
+**v4.0.0 or later**; v3 releases use Docker.
+See the [migration notes](CHANGELOG.md) before upgrading.
 
-- `RotorHazard/rhfest-action@v3.2` follows patch releases within v3.2.
-- `RotorHazard/rhfest-action@v3` follows minor and patch releases within v3.
+The native Action supports GitHub-hosted Ubuntu and provisions Python through
+uv. It installs RHFest from the selected ref and lockfile in an isolated
+environment. Pin a full release tag or commit for reproducible checks; moving
+major and minor tags opt into automatic updates.
 
-Moving tags trade strict reproducibility for automatic updates.
+## Local CLI
 
-To adopt rule families incrementally or suppress a deliberate exception, pass
-the corresponding Action inputs:
+Python 3.12+ is required. From your plugin repository root, run a published
+version with [uv](https://docs.astral.sh/uv/):
 
-```yaml
-      - name: Run selected RHFest validation
-        uses: RotorHazard/rhfest-action@v3.2.2
-        with:
-          select: "STR,MAN,RH002"
-          ignore: "MAN002"
+```bash
+uvx --python 3.12 rhfest@X.Y.Z
 ```
+
+For a permanent installation with pipx:
+
+```bash
+pipx install --python python3.12 'rhfest==X.Y.Z'
+rhfest
+rhfest --version
+```
+
+Replace `X.Y.Z` with a version published to PyPI. The CLI validates the current
+directory; `GITHUB_WORKSPACE` can point it at another repository.
+
+New Docker images stop with v4.0.0. Historical v3 images and release refs remain
+available. Replace direct image invocations with the pinned CLI above or the
+native Action/hook, and run from the plugin repository root. See the
+[consumer migration tracker](https://github.com/RotorHazard/rhfest-action/issues/403).
 
 ## Pre-commit
 
-RHFest is also available as an official Docker-based pre-commit hook. Pin the
-hook to an exact release for reproducible checks:
+Add this to `.pre-commit-config.yaml`:
 
 ```yaml
 repos:
   - repo: https://github.com/RotorHazard/rhfest-action
-    rev: v3.2.2
+    rev: vX.Y.Z
     hooks:
       - id: rhfest
 ```
 
-## Test plugin locally
+An installed Python 3.12+ interpreter is required. If pre-commit uses an older
+Python, add `language_version: python3.12` under the hook, or select another
+installed supported version. This interpreter is independent of RotorHazard's.
 
-_Needs Docker installed_
+Pre-commit installs the selected source ref in its own environment, resolving
+dependencies from `pyproject.toml` rather than `uv.lock`.
 
-RHFest is available as a [Docker image](https://github.com/RotorHazard/rhfest-action/pkgs/container/rhfest-action), which makes it easy to test locally without installing any dependencies. To test your RotorHazard plugin repository, you can use the following command:
+## Choose checks
 
-```bash
-docker run --rm -v "$(pwd)":/repo ghcr.io/rotorhazard/rhfest-action:v3.2.2
-```
-
-The moving `v3.2` and `v3` container tags are also available for users who
-prefer automatic compatible updates.
-
-Rule selection flags can be passed directly to the container:
+Use exact rule codes or complete families (`STR`, `MAN`, `RH`):
 
 ```bash
-docker run --rm -v "$(pwd)":/repo \
-  ghcr.io/rotorhazard/rhfest-action:v3.2.2 \
-  --select STR,MAN,RH002 --ignore MAN002
+rhfest --select STR,MAN,RH002 --ignore MAN002
 ```
+
+For the Action, use equivalent inputs:
+
+```yaml
+      - uses: RotorHazard/rhfest-action@vX.Y.Z
+        with:
+          select: STR,MAN,RH002
+          ignore: MAN002
+```
+
+Pre-commit accepts the same flags through `args`. `RHFEST_SELECT` and
+`RHFEST_IGNORE` also configure selection; explicit CLI flags override their
+respective environment value. Selectors are case-insensitive, may be repeated,
+and `ignore` takes precedence. All rules are reported by default.
+
+| Exit status | Meaning |
+| --- | --- |
+| `0` | No errors; warnings may be present |
+| `1` | Validation errors |
+| `2` | Invalid configuration, including unknown or empty selectors |
+
+## Checks
+
+| Rules | What they check |
+| --- | --- |
+| `STR001`–`STR004` | Plugin layout and entry-point file |
+| `MAN000`–`MAN002` | Manifest parsing, schema and domain |
+| `RH000`–`RH002` | Python parsing, private RHAPI access and `initialize(rhapi)` |
+| `RH003` | Minimum RHAPI member availability |
+| `RH004` | Call signatures at the minimum API and in covered newer stable releases |
+| `RH005` | Explicit upstream deprecation/removal evidence in the latest applicable stable release |
+| `RH006` | Sleep calls in registered LED effect handlers |
+
+RH003–RH006 are warnings. Compatibility checks use a bundled catalog offline
+and do not execute plugin or upstream code. They cover statically established
+patterns; passing validation does not certify runtime compatibility. They never
+rewrite your manifest or require you to drop legacy support.
+
+See the [rule reference](docs/rules.md) for behavior and analysis limits, and
+[catalog maintenance](docs/rhapi-catalog.md) for coverage and updates.
 
 ## Development
 
-How to setup the development environment.
-
-### Prerequisites
-
-You need the following tools to get started:
-
-- [uv] - A python virtual environment/package manager
-- [Python] 3.13 - The programming language
-
-### Installation
-
-1. Clone the repository
-2. Install all dependencies with UV. This will create a virtual environment and install all dependencies
-
 ```bash
-uv sync
-```
-
-3. Setup the pre-commit check, you must run this inside the virtual environment
-
-```bash
+uv sync --group dev
 uv run pre-commit install
-```
-
-4. Run the application
-
-```bash
-uv run python -m rhfest.core
-```
-
-Use `--select` and `--ignore` with comma-separated exact codes or complete rule
-families. Options may be repeated:
-
-```bash
-uv run python -m rhfest.core --select STR,MAN --select RH002 --ignore MAN002
-```
-
-Selectors are case-insensitive. `ignore` is applied after `select` and therefore
-always takes precedence. Unknown codes, unknown families, partial codes, and
-empty selectors are configuration errors with exit status `2`. When no selector
-is configured, RHFest continues to run and report every registered rule.
-
-`RHFEST_SELECT` and `RHFEST_IGNORE` provide the equivalent environment-based
-configuration. The GitHub Action inputs use the same parser through
-`INPUT_SELECT` and `INPUT_IGNORE`. Explicit CLI flags override their respective
-environment value.
-
-RHFest validates the current directory outside GitHub Actions and Docker. Set
-`GITHUB_WORKSPACE` to validate another path using the same discovery behavior as
-the action. A run exits with status `1` when it contains one or more error
-diagnostics; warnings alone exit with status `0`.
-
-### Run tests
-
-```bash
 uv run --group dev pytest
+uv run --group dev pre-commit run --all-files
 ```
 
-The test suite covers the rule engine, repository and Python-source discovery,
-manifest schema, RHAPI provenance, reporting, and exit status. CI runs it on all
-supported Python versions.
+Run the working copy with `uv run rhfest`. For contribution details, see
+[adding a rule](docs/rules.md#adding-a-rule), [catalog maintenance](docs/rhapi-catalog.md)
+and the [release procedure](AGENTS.md#release-preparation).
 
-## Rule engine
+## Credits and license
 
-Every finding is represented as data with a stable code, severity, message,
-family, and optional repository-relative path, one-based line, and one-based
-column. Rules return these diagnostics without writing logs themselves. The
-engine sorts registered rules by phase, order, and code, executes applicable
-rules, and passes the collected result to one reporter.
-
-The rule families are:
-
-- `STRxxx` — repository and plugin structure
-- `MANxxx` — `manifest.json` loading and validation
-- `RHxxx` — RotorHazard-specific Python source analysis
-
-See the [rule catalog](docs/rules.md) for the stable code mapping, detailed rule
-behavior, diagnostic formats, analysis limits, and instructions for adding a rule.
-
-### Minimum RHAPI requirements
-
-`RH003` warns when a statically established public RHAPI member was introduced
-after the plugin's declared `required_rhapi_version`. It uses a catalog bundled
-with each RHFest release, covering official stable releases, prereleases, and pinned
-development snapshots, and never downloads or
-executes upstream code during validation. Warnings do not fail existing builds;
-`--ignore RH003` suppresses them through the normal rule-selection controls.
-
-The first version handles direct member paths and simple local aliases.
-Recognized feature/version guards and `AttributeError` fallback paths are
-excluded conservatively. Dynamic access, arbitrary call results, object fields,
-closures, unknown API versions, and unreviewed API majors are not proof of
-compatibility. RHFest does not rewrite the manifest or certify that a plugin
-works at runtime. See [catalog maintenance](docs/rhapi-catalog.md) for coverage,
-source provenance, reproducible updates, weekly draft PRs, and the follow-up rules.
-
-`RH004` checks statically resolved calls against the known signatures at the
-manifest's declared API version. It warns about incompatible keywords, argument
-counts, and required parameters, including changes to methods that already
-existed. It shares RH003's conservative alias and optional-feature analysis;
-unresolved argument expansion (`*args`/`**kwargs`), decorated signatures, and
-callable property values are not proof of incompatibility. Warnings do not fail
-validation; `--ignore RH004` suppresses them.
-
-`RH005` warns about explicitly deprecated or documented removed members. It
-checks the declared minimum API by default. To inspect a newer runtime's
-lifecycle state, select an exact bundled RotorHazard release:
-
-```bash
-uv run python -m rhfest.core --select RH005 --target v4.5.2
-```
-
-The equivalent Action input is `target: "v4.5.2"`; `RHFEST_TARGET` is available
-for local/container configuration. This target applies to RH005, while RH003
-and RH004 keep checking the manifest minimum. Targets never download new data.
-Later removals do not invalidate old-version plugins by default. See the
-[RH005 rule](docs/rules.md#rh005--api-lifecycle-evidence) for evidence and coverage.
-
-### LED effect delays
-
-`RH006` warns about resolved `time.sleep` and `gevent.sleep` calls directly in
-statically registered LED effect handlers. It follows the documented
-`Evt.LED_INITIALIZE` / `register_fn` / `LEDEffect` chain and recommends
-`effect_delay(milliseconds, args)` without an automatic rewrite. Simple import
-aliases and literal effect lists are supported; factory results, imported
-handlers, and indirect helper calls remain outside the initial scope.
-Warnings do not fail validation, and `--ignore RH006` suppresses them. The rule
-uses cached source ASTs and works offline without catalog changes. See the
-[RH006 rule](docs/rules.md#rh006--delay-calls-in-registered-led-effect-handlers)
-for supported patterns and analysis limits.
-
-### Run pre-commit checks
-
-As this repository uses the [pre-commit][pre-commit] framework, all changes
-are linted and tested with each commit. You can run all checks and tests
-manually, using the following command:
-
-```bash
-uv run pre-commit run --all-files
-```
-
-To manual run only on the staged files, use the following command:
-
-```bash
-uv run pre-commit run
-```
-
-### Test Docker image
-
-To build the Docker image locally, run the following command:
-
-```bash
-docker build -t rhfest-action:latest .
-```
-
-To run the Docker image, use the following command:
-
-```bash
-docker run --rm -v "$(pwd)":/repo rhfest-action:latest
-```
-
-## 🌟 Credits
-
-This project was inspired by:
-
-- Manifest validation in [HACS](https://hacs.xyz/)
-- Manifest validation (Hassfest) in [Home Assistant](https://www.home-assistant.io/)
-
-## License
-
-Distributed under the **MIT** License. See [`LICENSE`](LICENSE) for more information.
-
-<!-- LINK -->
-[uv]: https://docs.astral.sh/uv/
-[Python]: https://www.python.org/
-[pre-commit]: https://pre-commit.com/
+Inspired by [HACS](https://hacs.xyz/) and Home Assistant's
+[Hassfest](https://www.home-assistant.io/). Distributed under the
+[MIT License](LICENSE).

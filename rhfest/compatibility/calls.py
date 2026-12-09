@@ -4,16 +4,14 @@ import ast
 import inspect
 from dataclasses import dataclass
 
-from rhfest.compatibility.catalog import (
-    CHANNEL_PRIORITY,
-    SUPPORTED_API_MAJORS,
-    parse_api_version,
-)
+from rhfest.compatibility.catalog import api_snapshots
+from rhfest.compatibility.provenance import member_evidence
+from rhfest.compatibility.resolver import member_coverage
 
 
 @dataclass(frozen=True, slots=True)
 class CallMismatch:
-    """One call rejected by every known signature of the declared API."""
+    """One call rejected by every signature of the selected covered snapshots."""
 
     reason: str
     node: ast.AST
@@ -87,49 +85,43 @@ def incompatible_call(
     declared: tuple[int, int],
     catalog: dict,
 ) -> CallMismatch | None:
-    """Warn only if all known signatures at the declared API reject this call."""
-    if (
-        declared[0] not in SUPPORTED_API_MAJORS
-        or any(isinstance(argument, ast.Starred) for argument in call.args)
-        or any(keyword.arg is None for keyword in call.keywords)
+    """Preserve the conservative minimum check across all selected API snapshots."""
+    return incompatible_snapshots(call, path, api_snapshots(declared, catalog), catalog)
+
+
+def incompatible_snapshots(
+    call: ast.Call,
+    path: tuple[str, ...],
+    snapshots: tuple[dict, ...],
+    catalog: dict,
+) -> CallMismatch | None:
+    """Prove binding failures only for the supplied covered snapshot definitions."""
+    if any(isinstance(argument, ast.Starred) for argument in call.args) or any(
+        keyword.arg is None for keyword in call.keywords
     ):
         return None
-    snapshots = {
-        item["id"]: item
-        for item in catalog["snapshots"]
-        if parse_api_version(item["api_version"]) == declared
-    }
-    if not snapshots:
+    coverage = member_coverage(path, snapshots, catalog)
+    if not coverage or any(item.status != "present" for item in coverage):
+        # Absence is not a signature, and unknown coverage is not proof.
         return None
-    priority = min(CHANNEL_PRIORITY[item["channel"]] for item in snapshots.values())
-    targets = {
-        identity: item
-        for identity, item in snapshots.items()
-        if CHANNEL_PRIORITY[item["channel"]] == priority
-    }
     rejected = []
-    for variant in catalog["members"].get(".".join(path), []):
-        identities = [
-            identity for identity in variant["snapshots"] if identity in targets
-        ]
-        if not identities:
-            continue
-        signature = bound_signature(variant["definition"])
+    for item in coverage:
+        signature = bound_signature(item.definition)
         if signature is None:
             return None
         error = binding_error(call, signature)
         if error is None:
             return None
-        rejected.append((error, targets[identities[0]], signature))
-    if not rejected:
-        # Member introductions are RH003's responsibility.
-        return None
+        rejected.append((error, item.snapshot, signature))
     (reason, node), evidence, _ = rejected[0]
     return CallMismatch(
         reason,
         node,
-        evidence,
+        member_evidence(path, evidence, catalog),
         tuple(
-            str(signature).replace("=Ellipsis", "=...") for _, _, signature in rejected
+            dict.fromkeys(
+                str(signature).replace("=Ellipsis", "=...")
+                for _, _, signature in rejected
+            )
         ),
     )

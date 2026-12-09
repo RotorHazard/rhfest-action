@@ -3,11 +3,24 @@
 import ast
 import json
 import re
+from collections import Counter
 from functools import lru_cache
 from importlib.resources import files
 from typing import Any
 
+from rhfest.compatibility.aliases import (
+    dynamic_alias_value,
+    method_alias,
+    public_self_path,
+    validate_aliases,
+)
+from rhfest.compatibility.decorators import supported_decorators, verified_forwarders
 from rhfest.compatibility.markers import deprecation_marker
+from rhfest.compatibility.provenance import (
+    member_evidence,
+    source_span,
+    validate_member_sources,
+)
 
 SCHEMA_VERSION = 3
 CHANNEL_PRIORITY = {"stable": 0, "prerelease": 1, "development": 2}
@@ -29,12 +42,12 @@ def is_public(name: str) -> bool:
     return not name.startswith("_") or name == "__"
 
 
-def method_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> dict | None:
+def method_signature(
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    forwarders: frozenset[str] = frozenset(),
+) -> dict | None:
     """Capture call shape; arbitrary decorators make the signature unknown."""
-    if any(
-        not isinstance(item, ast.Name) or item.id not in {"staticmethod", "classmethod"}
-        for item in node.decorator_list
-    ):
+    if not supported_decorators(node, forwarders):
         return None
     args = node.args
     positional_only = [arg.arg for arg in args.posonlyargs]
@@ -69,7 +82,9 @@ def method_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> dict | Non
     }
 
 
-def class_members(node: ast.ClassDef, lines: list[str]) -> dict[str, dict]:
+def class_members(
+    node: ast.ClassDef, lines: list[str], forwarders: frozenset[str] = frozenset()
+) -> dict[str, dict]:
     """Read explicit public definitions; unknown inheritance is not flattened."""
     if any(
         not isinstance(base, ast.Name) or base.id != "object" for base in node.bases
@@ -92,7 +107,8 @@ def class_members(node: ast.ClassDef, lines: list[str]) -> dict[str, dict]:
         )
         members[item.name] = {
             "kind": "property" if is_property else "method",
-            "signature": None if is_property else method_signature(item),
+            "signature": None if is_property else method_signature(item, forwarders),
+            "_location": source_span(item),
         }
         marker = deprecation_marker(item, lines)
         if marker is not None:
@@ -101,7 +117,11 @@ def class_members(node: ast.ClassDef, lines: list[str]) -> dict[str, dict]:
 
 
 def namespace_members(
-    value: ast.expr, prefix: str, classes: dict[str, ast.ClassDef], lines: list[str]
+    value: ast.expr,
+    prefix: str,
+    classes: dict[str, ast.ClassDef],
+    lines: list[str],
+    forwarders: frozenset[str] = frozenset(),
 ) -> dict[str, dict]:
     """Resolve public namespace constructors explicitly or request a review."""
     if not isinstance(value, ast.Call):
@@ -114,12 +134,15 @@ def namespace_members(
         raise ValueError(msg)
     return {
         f"{prefix}.{name}": metadata
-        for name, metadata in class_members(namespace, lines).items()
+        for name, metadata in class_members(namespace, lines, forwarders).items()
     }
 
 
 def constructor_members(
-    root: ast.ClassDef, classes: dict[str, ast.ClassDef], lines: list[str]
+    root: ast.ClassDef,
+    classes: dict[str, ast.ClassDef],
+    lines: list[str],
+    forwarders: frozenset[str] = frozenset(),
 ) -> dict[str, dict]:
     """Resolve explicit root attributes and their local namespace implementations."""
     members = {}
@@ -130,31 +153,79 @@ def constructor_members(
     ]
     if len(initializers) != 1:
         raise ValueError("Expected one RHAPI constructor")
-    for node in initializers[0].body:
-        if not isinstance(node, ast.Assign):
-            # A changed constructor must be reviewed instead of losing namespaces.
-            if any(
-                isinstance(child, (ast.Assign, ast.AnnAssign))
-                for child in ast.walk(node)
-            ):
-                raise ValueError(
-                    "Conditional or annotated RHAPI initialization requires review"
-                )
-            continue
+    initializer = initializers[0]
+    remaining = Counter(
+        path[0]
+        for item in ast.walk(initializer)
+        if isinstance(item, ast.Attribute)
+        and isinstance(item.ctx, (ast.Store, ast.Del))
+        and (path := public_self_path(item)) is not None
+    )
+    rebound = {name for name, count in remaining.items() if count > 1}
+    known = class_members(root, lines, forwarders)
+    for node in constructor_assignments(initializer):
         for target in node.targets:
-            if (
-                not isinstance(target, ast.Attribute)
-                or not isinstance(target.value, ast.Name)
-                or target.value.id != "self"
-                or not is_public(target.attr)
-            ):
+            path = public_self_path(target)
+            if path is None:
                 continue
-            members.setdefault(target.attr, {"kind": "attribute", "signature": None})
-            members.update(namespace_members(node.value, target.attr, classes, lines))
+            remaining[path[0]] -= 1
+            if len(path) != 1:
+                continue
+            name = path[0]
+            blocked = (
+                rebound
+                | {name}
+                | {pending for pending, count in remaining.items() if count > 0}
+            )
+            definition = method_alias(node.value, known, blocked)
+            additions = {
+                name: {
+                    **(definition or {"kind": "attribute", "signature": None}),
+                    "_location": source_span(node),
+                }
+            }
+            if not dynamic_alias_value(node.value):
+                additions.update(
+                    namespace_members(node.value, name, classes, lines, forwarders)
+                )
+            # Rebinding a root invalidates previous namespace members. Aliases
+            # to any rebound or not-yet-initialized root remain unresolved.
+            for previous in tuple(known):
+                if previous == name or previous.startswith(f"{name}."):
+                    known.pop(previous)
+                    members.pop(previous, None)
+            known.update(additions)
+            members.update(additions)
     return members
 
 
+def constructor_assignments(initializer: ast.FunctionDef) -> list[ast.Assign]:
+    """Require review of unsupported constructor initialization and mutations."""
+    assignments = []
+    for node in initializer.body:
+        if isinstance(node, ast.Assign):
+            assignments.append(node)
+        elif any(
+            isinstance(child, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Delete))
+            for child in ast.walk(node)
+        ):
+            raise ValueError(
+                "Conditional, annotated or mutating "
+                "RHAPI initialization requires review"
+            )
+    return assignments
+
+
 def extract_api(source: str) -> tuple[str, dict[str, dict]]:
+    """Retain the semantic extraction interface without internal source locations."""
+    version, members = _extract_api(source)
+    return version, {
+        path: {key: value for key, value in definition.items() if key != "_location"}
+        for path, definition in members.items()
+    }
+
+
+def _extract_api(source: str) -> tuple[str, dict[str, dict]]:
     """Extract public members from an official RHAPI source snapshot."""
     tree = ast.parse(source)
     version = literal_api_version(tree)
@@ -163,8 +234,9 @@ def extract_api(source: str) -> tuple[str, dict[str, dict]]:
     if root is None:
         raise ValueError("RHAPI class missing")
     lines = source.splitlines()
-    members = class_members(root, lines)
-    members.update(constructor_members(root, classes, lines))
+    forwarders = verified_forwarders(tree)
+    members = class_members(root, lines, forwarders)
+    members.update(constructor_members(root, classes, lines, forwarders))
     if not any(name.startswith("db.") for name in members):
         raise ValueError("RHAPI database namespace missing; extraction needs review")
     return version, dict(sorted(members.items()))
@@ -201,7 +273,7 @@ def build_catalog(
     members: dict[str, list[dict]] = {}
     for provenance, source in snapshots:
         try:
-            version, definitions = extract_api(source)
+            version, definitions = _extract_api(source)
         except (ValueError, TypeError, SyntaxError) as err:
             msg = (
                 f"Cannot extract {provenance.get('ref', provenance.get('tag'))}: {err}"
@@ -211,17 +283,33 @@ def build_catalog(
         channel = provenance.get("channel", "stable")
         identity = provenance.get("id", ref)
         snapshot = {key: value for key, value in provenance.items() if key != "tag"}
-        snapshot.update(id=identity, ref=ref, channel=channel, api_version=version)
+        snapshot.update(
+            id=identity,
+            ref=ref,
+            channel=channel,
+            api_version=version,
+            line_count=len(source.splitlines()),
+        )
         snapshots_data.append(snapshot)
-        for path, definition in definitions.items():
+        for path, extracted in definitions.items():
+            definition = {
+                key: value for key, value in extracted.items() if key != "_location"
+            }
+            span = extracted.get("_location")
+            if span is None or not (
+                1 <= span["line"] <= span["end_line"] <= snapshot["line_count"]
+            ):
+                msg = f"Incomplete RHAPI source span for {path} in {ref}"
+                raise ValueError(msg)
             variants = members.setdefault(path, [])
             variant = next(
                 (item for item in variants if item["definition"] == definition), None
             )
             if variant is None:
-                variant = {"definition": definition, "snapshots": []}
+                variant = {"definition": definition, "snapshots": [], "sources": {}}
                 variants.append(variant)
             variant["snapshots"].append(snapshot["id"])
+            variant["sources"][snapshot["id"]] = span
     return {
         "schema_version": SCHEMA_VERSION,
         "repository": REPOSITORY,
@@ -306,6 +394,8 @@ def validate_catalog(catalog: dict) -> None:
             ):
                 raise ValueError("Invalid RHAPI deprecation evidence")
             seen.update(references)
+    validate_aliases(catalog)
+    validate_member_sources(catalog)
     validate_removals(catalog)
 
 
@@ -325,6 +415,10 @@ def validate_snapshot(snapshot: dict) -> None:
         != f"https://github.com/{REPOSITORY}/blob/{commit}/{SOURCE_PATH}"
     ):
         raise ValueError("Invalid RHAPI snapshot provenance")
+    if "line_count" in snapshot and (
+        type(snapshot["line_count"]) is not int or snapshot["line_count"] < 1
+    ):
+        raise ValueError("Invalid RHAPI source line count")
     if channel == "development":
         if snapshot.get("id") != f"development:{commit}":
             raise ValueError("Development snapshots must use immutable identities")
@@ -336,18 +430,58 @@ def validate_snapshot(snapshot: dict) -> None:
         raise ValueError("Invalid published RHAPI snapshot reference")
 
 
+def api_snapshots(declared: tuple[int, int], catalog: dict) -> tuple[dict, ...]:
+    """Select every stable snapshot, falling back to prerelease then development."""
+    if declared[0] not in SUPPORTED_API_MAJORS:
+        return ()
+    snapshots = [
+        item
+        for item in catalog["snapshots"]
+        if parse_api_version(item["api_version"]) == declared
+    ]
+    if not snapshots:
+        return ()
+    priority = min(CHANNEL_PRIORITY[item["channel"]] for item in snapshots)
+    return tuple(
+        sorted(
+            (
+                item
+                for item in snapshots
+                if CHANNEL_PRIORITY[item["channel"]] == priority
+            ),
+            key=lambda item: item["id"],
+        )
+    )
+
+
+def stable_snapshots(declared: tuple[int, int], catalog: dict) -> tuple[dict, ...]:
+    """List covered stable releases at/above the minimum in a reviewed API major."""
+    if declared[0] not in SUPPORTED_API_MAJORS:
+        return ()
+    return tuple(
+        sorted(
+            (
+                snapshot
+                for snapshot in catalog["snapshots"]
+                if snapshot["channel"] == "stable"
+                and parse_api_version(snapshot["api_version"])[0] == declared[0]
+                and parse_api_version(snapshot["api_version"]) >= declared
+            ),
+            key=lambda snapshot: tuple(
+                int(part) for part in snapshot["ref"].removeprefix("v").split(".")
+            ),
+        )
+    )
+
+
 def required_api(
     path: tuple[str, ...], declared: tuple[int, int], catalog: dict
 ) -> dict | None:
     """Return evidence of newer introduction only within covered, reviewed APIs."""
-    if declared[0] not in SUPPORTED_API_MAJORS:
+    selected = api_snapshots(declared, catalog)
+    if not selected:
         return None
     snapshots = {snapshot["id"]: snapshot for snapshot in catalog["snapshots"]}
-    if not any(
-        parse_api_version(snapshot["api_version"]) == declared
-        for snapshot in snapshots.values()
-    ):
-        return None
     variants = catalog["members"].get(".".join(path), [])
     available = [
         snapshots[identity]
@@ -355,7 +489,10 @@ def required_api(
         for identity in variant["snapshots"]
         if parse_api_version(snapshots[identity]["api_version"])[0] == declared[0]
     ]
-    if not available:
+    if not available or {item["id"] for item in selected}.intersection(
+        item["id"] for item in available
+    ):
+        # Mixed presence within one API is release-specific, not a higher minimum.
         return None
     # Published contracts take precedence over historical development constants:
     # upstream may add a method before incrementing its API version for release.
@@ -376,8 +513,12 @@ def required_api(
         ),
     )
     if declared_published and not published:
-        return earliest
-    return earliest if parse_api_version(earliest["api_version"]) > declared else None
+        return member_evidence(path, earliest, catalog)
+    return (
+        member_evidence(path, earliest, catalog)
+        if parse_api_version(earliest["api_version"]) > declared
+        else None
+    )
 
 
 def validate_removals(catalog: dict) -> None:

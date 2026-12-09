@@ -1,0 +1,14 @@
+[
+  {
+    "code": "RH003",
+    "severity": "warning",
+    "message": "Public RHAPI member 'rhapi.db.pilotrun_alter' requires RHAPI 1.7; the manifest declares 1.2.",
+    "family": "RH",
+    "path": "custom_plugins/example/__init__.py",
+    "line": 7,
+    "column": 16,
+    "end_line": 7,
+    "end_column": 30,
+    "help": "Review required_rhapi_version or provide an older-API fallback. Source: https://github.com/RotorHazard/RotorHazard/blob/ac20904737d7e85285aaccf9eb39b980c9622057/src/server/RHAPI.py#L816-L827"
+  }
+]

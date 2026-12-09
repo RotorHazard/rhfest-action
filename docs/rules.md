@@ -1,267 +1,141 @@
 # RHFest rules
 
-This document is the canonical catalog of RHFest validation rules. Rule codes
-are part of RHFest's public output and must not be reassigned to another meaning.
-
-## Rule families
-
-- `STRxxx` — repository and plugin structure
-- `MANxxx` — `manifest.json` loading and validation
-- `RHxxx` — RotorHazard-specific Python source analysis
+Rule codes are stable identifiers. `STR` covers plugin structure, `MAN` covers
+the manifest, and `RH` covers RotorHazard-specific Python analysis. See the
+[README](../README.md#choose-checks) for selection and exit statuses.
 
 ## Structure rules
 
-### STR001 — Custom plugins entry
-
-Require a `custom_plugins` entry at the repository root.
-
-### STR002 — Single plugin entry
-
-Require exactly one entry below `custom_plugins`.
-
-### STR003 — Manifest file
-
-Require `manifest.json` below the discovered plugin entry.
-
-### STR004 — Plugin entry point
-
-Require the single plugin entry to be a directory containing a regular
-`__init__.py` file so RotorHazard can load it as a plugin. Plugin directories
-and entry points that resolve outside the repository are rejected. Replace a
-non-directory entry with a plugin directory, or add a regular `__init__.py`
-file inside the existing plugin directory.
+| Code | Requirement |
+| --- | --- |
+| `STR001` | A `custom_plugins` entry at the repository root |
+| `STR002` | Exactly one entry below `custom_plugins` |
+| `STR003` | A `manifest.json` inside that entry |
+| `STR004` | A plugin directory with a regular `__init__.py`; neither may resolve outside the repository |
 
 ## Manifest rules
 
-### MAN000 — Manifest parsing
+| Code | Requirement |
+| --- | --- |
+| `MAN000` | Readable UTF-8 and valid JSON within the repository |
+| `MAN001` | Required fields and valid schema formats; extra fields are rejected |
+| `MAN002` | Manifest `domain` matches its parent folder name |
 
-Read `manifest.json` once as UTF-8 and parse it once as JSON. The source and
-parsed value are retained together in `ValidationContext` for all later manifest
-rules. File access, Unicode decoding, repository-boundary, and JSON syntax
-failures are emitted as `MAN000` errors through the shared reporter instead of
-raising an unhandled exception.
-
-JSON syntax diagnostics include a repository-relative path and one-based source
-location. `MAN001` and later manifest rules run only when MAN000 produced a
-parsed manifest document. A valid JSON `null` value is therefore distinguishable
-from a parsing failure and still reaches schema validation.
-
-### MAN001 — Manifest schema
-
-Validate all required and optional fields and formats with the manifest schema.
-One invalid manifest can produce multiple `MAN001` diagnostics. Extra fields are
-rejected.
-
-Plugin domains may contain lowercase letters, numbers, and internal single
-underscores. Hyphens, leading or trailing underscores, and consecutive
-underscores are rejected.
-
-The dormant `zip_release` custom validation is not enabled. `zip_release`
-therefore remains an extra manifest key under the active schema.
-
-### MAN002 — Manifest domain
-
-Require the manifest `domain` to match the name of its parent folder.
+Domains allow lowercase letters, numbers and single internal underscores.
+Hyphens, leading/trailing underscores and consecutive underscores are invalid.
+`zip_release` is not an accepted field. Manifest parsing failures prevent later
+manifest checks; one parsed document can produce multiple schema errors.
 
 ## RotorHazard source rules
 
 ### RH000 — Python source parsing
 
-Discover all `.py` files below the validated plugin directory in deterministic
-repository-relative path order. Each file is read and parsed once with Python's
-standard `ast` module, then retained in `ValidationContext` for all subsequent
-`RHxxx` rules.
-
-Unreadable UTF-8 source and Python syntax errors produce `RH000` diagnostics
-through the shared reporter. A parse failure in one file does not prevent rules
-from analyzing other successfully parsed files. Python files outside the
-discovered plugin directory are not analyzed. A plugin directory symlink that
-resolves outside the repository is rejected with `RH000` before source discovery
-starts.
+Read and parse `.py` files under the plugin directory. Unreadable UTF-8,
+syntax errors and plugin directory symlinks escaping the repository are errors.
+A failed file does not prevent analysis of other files.
 
 ### RH001 — Private RHAPI access
 
-Reject access to `_racecontext` through an RHAPI-derived expression. RotorHazard
-stores its internal race context on the root API object and its public namespace
-implementations, but this is an implementation detail rather than part of the
-plugin API contract. See the pinned RotorHazard
-[`RHAPI.py` implementation](https://github.com/RotorHazard/RotorHazard/blob/main/src/server/RHAPI.py#L29).
-
-For example, RH001 detects all of these accesses:
+Reject `_racecontext` access through RHAPI or simple local aliases:
 
 ```python
 def initialize(rhapi):
-    context = rhapi._racecontext
-    database_context = rhapi.db._racecontext
-
     database = rhapi.db
-    alias_context = database._racecontext
+    context = database._racecontext  # RH001
 ```
 
-The rule recognizes parameters named `rhapi`, following RotorHazard's documented
-`initialize(rhapi)` and plugin callback convention. Provenance is retained
-through simple local name aliases and attribute chains. Reassignment and local
-parameter shadowing invalidate an alias; conditional aliases are retained only
-when every branch establishes them.
-
-Diagnostics retain the first non-private attribute traversed from RHAPI through
-aliases. For example, both `rhapi.db._racecontext` and a `database = rhapi.db`
-alias report that the value originated from `rhapi.db`. This is syntactic origin
-information, not a hard-coded catalog of RotorHazard namespaces, so adding or
-renaming namespaces does not require an RHFest release. Root access and
-control-flow paths with different possible origins receive general public-RHAPI
-guidance instead of an uncertain replacement. RH001 does not offer an automatic
-fix because the intended public operation cannot be inferred safely from
-`_racecontext` alone.
-
-The analysis is deliberately conservative. It does not infer provenance through
-function calls, containers, imports, tuple unpacking, lambdas, or
-interprocedural data flow. It does not flag unrelated objects merely because
-they expose `_racecontext`, and it does not prohibit other underscore-prefixed
-attributes. Comments and string literals are naturally ignored by the AST
-analysis.
+Use the public RHAPI for the intended operation. The rule recognizes parameters
+named `rhapi` and attribute chains; reassignment, shadowing and ambiguous branch
+bindings invalidate aliases. It does not flag unrelated objects or other
+underscore-prefixed attributes, or suggest an automatic replacement.
 
 ### RH002 — Initialize entry point
 
-Require `__init__.py` to contain exactly one synchronous, undecorated top-level
-`def initialize(rhapi)`. The single `rhapi` parameter may be positional-only or
-regular positional and may carry a type annotation. Return annotations are also
-accepted. Defaults, keyword-only parameters, extra parameters, `*args`,
-`**kwargs`, decorators, and `async def` are rejected because they do not express
-the documented contract unambiguously. Multiple top-level definitions,
-including overload-style declarations, are rejected as ambiguous.
-
-Nested functions, class methods, imported names, assignments, lambdas, comments,
-and strings named `initialize` do not satisfy the entry-point contract. RH002
-uses the AST and source text cached by RH000 and never reparses `__init__.py`.
-Guidance refers to RotorHazard's stable `initialize(rhapi)` plugin contract and
-does not embed a version-specific list of RHAPI methods.
+Require exactly one synchronous, undecorated top-level `def initialize(rhapi)`
+in `__init__.py`. Positional-only parameters and type annotations are accepted.
+Defaults, extra/keyword-only/variadic parameters, async functions, imported or
+assigned entry points, and multiple definitions are rejected.
 
 ### RH003 — Minimum API requirement
 
-Warn when a proven public RHAPI member access was introduced after the manifest's
-declared `required_rhapi_version`. The diagnostic identifies the member, declared
-and required API versions, source range, and immutable upstream source reference.
-Warnings do not change the process exit status. Normal `select` and `ignore`
-configuration applies, including `--ignore RH003`.
+Warn when a public member requires a newer RHAPI than the manifest's
+`required_rhapi_version`. When releases sharing that API differ in availability,
+name the snapshots where the member is present and absent rather than inventing
+a higher API minimum. Absence alone does not establish removal.
 
-RH003 consumes RH000's cached ASTs and the public-path provenance shared with
-RH001. It recognizes direct access, callback parameters named `rhapi`, and simple
-local root, namespace, and member aliases. Reassignment and ambiguous branch
-merges invalidate precise public paths; unrelated values are not classified as
-RHAPI merely because they expose a matching method name.
-
-Recognized `hasattr`/`getattr` or `API_VERSION_MAJOR`/`API_VERSION_MINOR`
-conditionals, short-circuit feature checks, early-return guard clauses, and
-`AttributeError` fallback regions are excluded conservatively. Both branches of
-recognized compatibility checks are excluded; RH003 does not evaluate arbitrary
-Python predicates. This favors false negatives over raising the minimum for a
-legitimate optional feature. Dynamic lookup, imported helpers, object fields,
-containers, arbitrary call results, closures, and complex interprocedural flows
-are outside the initial analysis.
-
-Only API versions observed in the bundled catalog and explicitly reviewed API
-majors are compared. Unknown members/versions and missing or invalid manifest
-requirements do not yield an invented minimum. A member present in an older
-release but removed later is not a newer-introduction finding; signature changes
-and verified deprecations/removals belong to separate follow-up rules.
-
-Development and prerelease observations are identified explicitly in diagnostics.
-A member observed only on development does not become part of a stable contract
-simply because upstream has not incremented its API number. Published evidence
-takes precedence for published API requirements; retained development history
-prevents later refreshes from discarding known development targets.
-
-This detects some underestimated requirements; an absence of warnings does not
-certify runtime compatibility. See [catalog maintenance](rhapi-catalog.md).
+For the exact declared API, all covered stable snapshots are considered;
+prereleases and then development observations are used only when no
+higher-priority channel covers it. Development evidence is identified as such.
+Unknown members, uncovered API versions, unreviewed API majors and missing or
+invalid minimum declarations produce no speculative minimum finding.
 
 ### RH004 — API call signature compatibility
 
-Warn when a statically resolved public RHAPI call is rejected by every known
-signature at the manifest's declared `required_rhapi_version`. This covers
-unexpected keyword arguments, too many positional arguments, missing required
-parameters, positional-only/keyword-only restrictions, repeated keywords, and
-parameters supplied twice. Defaults and variadic parameters follow Python's
-argument-binding semantics; upstream code and argument expressions are never
-executed. Parameter types and values are not checked.
+Warn about proven argument-binding failures in resolved RHAPI calls. Two checks
+remain independent:
 
-RH004 reuses RH000's ASTs and the public-path provenance shared with RH001 and
-RH003, including simple local aliases to bound methods. It compares only exact,
-covered API versions within a reviewed API major. Stable snapshots take
-precedence over prereleases, then development snapshots. If multiple signatures
-exist for the same selected API/channel, accepting any known signature prevents
-a finding. An unknown/decorated signature also prevents a finding. RH004 does
-not extrapolate a signature from a neighboring API minor.
+- **Minimum:** every selected signature at the exact declared API must be known
+  and reject the call. A compatible or unknown signature, missing member or
+  uncovered API suppresses this minimum finding.
+- **Stable releases:** check each covered official stable snapshot at or above
+  the declared minimum in the same reviewed API major. Name affected releases,
+  including differences between releases sharing one API version. An uncovered
+  minimum can still allow advice about a specifically observed newer release.
 
-Calls protected by RH003's recognized feature/version guards or explicit
-`AttributeError`/`TypeError` fallback regions are excluded conservatively. Dynamic
-call targets, callable property/attribute values, unresolved `*args`/`**kwargs`,
-and members missing from the target API are not signature findings. RH003
-handles newer member introductions separately.
-
-Diagnostics identify the member, declared API, incompatible argument or binding
-error, known bound signatures, and an immutable upstream source reference.
-Unknown default values are displayed as `...`. This is a warning-first rollout:
-findings do not fail builds, and normal selection controls including
-`--ignore RH004` apply. An absence of findings does not certify runtime
-compatibility or later versions' behavior.
+A newer compatible release does not cancel a minimum finding. Equivalent
+failures for the same call and reason are grouped. Checks follow Python argument
+binding, including required arguments, defaults, keyword restrictions and
+variadic parameters; argument values and types are not evaluated. Unknown
+signatures, missing members, properties and unresolved `*args`/`**kwargs` supply
+no proof. Prerelease/development snapshots do not generate newer-release advice.
 
 ### RH005 — API lifecycle evidence
 
-Warn about statically established public RHAPI members that are explicitly
-marked deprecated or documented as removed at the selected target. A
-**deprecated** member is still present in the target source. A **removed** member
-requires a reviewed official notice and confirmed absence in that target.
-Missing members, similar method names, and changes in behavior do not establish
-removal or a replacement.
+Give modernization advice from the latest bundled stable RotorHazard release
+in the minimum's reviewed API major, provided that release meets the declared
+minimum. A deprecated member is still present. Removal requires both confirmed
+absence and a reviewed official notice for that exact snapshot. Suggest a
+replacement only when the official evidence names one.
 
-By default, the target is the manifest's exact declared RHAPI version. Stable
-snapshots take precedence over prerelease and development snapshots. All
-snapshots in the selected API/channel must agree on the lifecycle state;
-ambiguous patch-level history yields no finding. A member deprecated or removed
-only in a later API does not invalidate a legitimate older minimum.
+Unknown evidence does not trigger a finding. Older notices are not extended to
+newer snapshots; if the latest release is below the minimum, no older release
+is substituted. Prereleases and development snapshots do not supply lifecycle
+advice. See [lifecycle evidence](rhapi-catalog.md#lifecycle-evidence) for the
+accepted source markers and reviewed notices.
 
-To inspect lifecycle state for a particular runtime, pass `--target v4.5.2`,
-`RHFEST_TARGET`, or the Action's `target` input. CLI overrides the local
-environment, which overrides the Action input. Release IDs may omit `v`;
-prereleases and development snapshots require their exact bundled IDs (a
-development ID includes its commit SHA). Unknown targets fail configuration with
-exit code 2 and never trigger a download. Unreviewed API majors are not enabled.
-The target applies to RH005; RH003 and RH004 still check the manifest's minimum.
-It does not certify complete runtime compatibility.
+### Compatibility analysis limits
 
-RH005 shares the existing public-member alias analysis and excludes recognized
-feature/version guards and `AttributeError` fallback regions. Dynamic access,
-unknown versions, cross-major assumptions, and missing evidence produce no
-speculative finding. Simple method aliases are diagnosed where the member is
-first retrieved. Normal select/ignore controls apply, including `--ignore RH005`.
-Warnings alone do not fail validation.
+RH003–RH005 recognize parameters named `rhapi`, direct public member paths and
+simple local root, namespace and method aliases. Reassignment and ambiguous
+bindings invalidate precise paths. Dynamic lookups, arbitrary call results,
+object fields, containers, closures and interprocedural flows are outside scope.
 
-Diagnostics distinguish available-but-deprecated members from documented
-removals and include the affected target and an immutable evidence link. A
-replacement is suggested only when the reviewed official removal notice names
-it explicitly. See [catalog maintenance](rhapi-catalog.md) for supported evidence
-formats and the current coverage.
+Recognized feature/version guards and `AttributeError` fallback regions are
+conservatively excluded; `TypeError` fallbacks also exclude RH004 calls. Both
+branches of recognized compatibility conditions may be excluded; arbitrary
+predicates are not evaluated. These choices favor missed findings over warnings
+about legitimate optional features.
+
+Evidence is limited to the bundled catalog: no gaps or cross-major compatibility
+are inferred. RH003/RH004 link member evidence to pinned definition lines;
+aliases retain separate assignment and canonical-definition links. Absence uses
+a whole-file reference. RH005 links the explicit lifecycle notice. Reported
+source locations still point to the plugin's own code.
+
+These warnings do not select an installed runtime, rewrite the manifest minimum
+or require dropping legacy support. Passing checks does not prove runtime
+compatibility. See [catalog coverage](rhapi-catalog.md#data-and-coverage).
 
 ### RH006 — Delay calls in registered LED effect handlers
 
-Warn about resolved `time.sleep` and `gevent.sleep` calls directly inside a
-registered LED effect handler. RotorHazard requires `effect_delay(ms, args)` to
-allow clean effect termination; even a cooperative `gevent.sleep` bypasses this
-contract. The diagnostic recommends the supported helper, points to the exact
-call, and links to the pinned official documentation. It does not rewrite calls:
-sleep arguments use seconds, whereas `effect_delay` uses milliseconds and needs
-the handler's argument dictionary.
+Warn about `time.sleep` and `gevent.sleep` directly inside statically registered
+LED effect handlers. Use `effect_delay(milliseconds, args)` to allow clean effect
+termination. Sleep uses seconds, so the change requires reviewing units and the
+handler's argument dictionary; RHFest does not rewrite it.
 
-The initial rule establishes this same-module chain from RH000's cached AST:
-
-1. An explicit import resolves `eventmanager.Evt.LED_INITIALIZE`.
-2. A proven `rhapi.events.on` call connects that event to a module-level callback.
-3. The callback's first positional argument supplies `args["register_fn"]`.
-4. That callable receives a resolved `led_event_manager.LEDEffect`, with an
-   explicit module-level handler function and required constructor arguments.
-
-For example:
+The rule follows a same-module registration chain:
+`rhapi.events.on(Evt.LED_INITIALIZE, callback)` → `args["register_fn"]` →
+`LEDEffect` → handler. For example:
 
 ```python
 import time
@@ -281,36 +155,16 @@ def initialize(rhapi):
     rhapi.events.on(Evt.LED_INITIALIZE, register_handlers)
 ```
 
-Explicit import aliases, simple local aliases, positional/keyword constructor
-arguments, and literal lists/tuples iterated for registration are supported.
-Reassignment, parameter/local shadowing, ambiguous branch bindings, and visible
-object mutations invalidate uncertain provenance. Multiple registrations of the
-same handler yield one finding per delay call, in deterministic source order.
-Nested files are discovered through the existing source context and analyzed
-independently. Unrelated background sleeps and unregistered functions do not
-produce RH006 findings.
-
-Analysis deliberately excludes imported handler implementations, nested
-closures, decorated/async handlers, lambda/generator bodies, arbitrary factory
-results (including `discover()`), and transitive helper calls. Complex
-`try`/`with`/`match` regions and asynchronous control flow are not analyzed;
-their uncertain bindings are invalidated. Thus a helper called by a registered
-handler can still contain an undetected sleep. This rule does not certify
-runtime behavior or prove which nonconstant conditions execute. It never imports
-plugin modules, executes source, or consults the RHAPI catalog.
-
-RH006 starts as a warning: findings do not fail validation. Normal selection
-controls apply, including `--select RH006` and `--ignore RH006`. Its maintenance
-boundary is the documented LED contract and the two explicitly documented delay
-functions, rather than a broad table of RotorHazard APIs.
+Explicit import/local aliases, positional or keyword constructor arguments and
+literal effect lists/tuples are supported. Imported or decorated/async handlers,
+closures, factories, transitive helper calls and complex `try`/`with`/`match`
+control flow are outside scope. Uncertain bindings are discarded. Unregistered
+functions and unrelated background sleeps do not generate warnings.
 
 ## Diagnostic output
 
-Every diagnostic contains a stable code, severity, message, family, and optional
-repository-relative path, one-based source range, and help text.
-
-Local output follows the Ruff/ty full-diagnostic layout, including ANSI color on
-interactive terminals, source ranges, and help text when available:
+Findings include a code, severity, message and, where available, a
+repository-relative source range and help:
 
 ```text
 error: MAN002 Manifest domain 'other' does not match folder 'example'.
@@ -322,46 +176,28 @@ error: MAN002 Manifest domain 'other' does not match folder 'example'.
 help: Change the manifest domain to 'example'.
 ```
 
-On GitHub Actions, the same information is emitted as workflow-command metadata:
-
-```text
-::error title=rhfest (MAN002),file=custom_plugins/example/manifest.json,line=2,col=3,endLine=2,endColumn=11::custom_plugins/example/manifest.json:2:3: MAN002 Manifest domain 'other' does not match folder 'example'.%0A  help: Change the manifest domain to 'example'.
-```
-
-`NO_COLOR` disables local ANSI styling. Non-interactive output is uncolored
-automatically.
+GitHub Actions receives equivalent annotations. Local output uses color on
+interactive terminals; `NO_COLOR` disables it.
 
 ## Adding a rule
 
-1. Subclass the common `Rule` contract in `rhfest/rule.py` with a new stable code,
-   family, phase, and order. Focused rules may live in a subpackage such as
-   `rhfest/compatibility/`; the built-in registry stays in `rhfest/rules.py`.
-2. Declare required context values as a `frozenset` of typed `Capability`
-   members in `requires`. Use `ValidationContext` for shared discovery data
-   instead of another rule instance.
-3. Return `Diagnostic` values from `check()`; do not log or exit from a rule.
-4. Register the rule in `DEFAULT_RULES`.
-5. Document its stable code in this catalog.
-6. Add focused engine, rule, reporter, and outcome tests as appropriate.
+1. Subclass `Rule` in `rhfest/rule.py` with a new stable code, family, phase and
+   order. Declare `requires` as a `frozenset` of typed `Capability` members.
+2. Consume shared `ValidationContext` data and return `Diagnostic` values from
+   `check()`. Do not log, exit or depend on another rule instance.
+3. Register it in `DEFAULT_RULES`, document the code and add focused tests.
 
-Python source rules must consume the parsed `PythonSource` values exposed through
-`Capability.PYTHON_SOURCES`; they must not rediscover files or parse source a
-second time. Keep provenance helpers in `rhfest/source.py` reusable when a
-future rule needs the same conservative symbol knowledge.
-
-Structure errors prevent the manifest phase from running. MAN000 converts
-manifest loading and JSON parsing failures to diagnostics; later manifest rules
-require its successfully prepared document.
+Source rules reuse parsed `PythonSource` values from `Capability.PYTHON_SOURCES`;
+do not rediscover or reparse files. RH003–RH005 use
+`rhfest/compatibility/analysis.py` for shared access, call and guard facts.
+This cache belongs to one context and exact source object; source replacement
+invalidates it. Keep source snapshots read-only and compatibility decisions
+outside the cache. Rules must work independently of consumer order.
 
 ## Engine contract
 
-The engine validates its complete registry before analyzing a repository. It
-rejects malformed or duplicate codes, unknown phases, family/phase conflicts,
-non-integer order values, and prerequisites that are not typed `Capability`
-members. A rule is also prevented from emitting a diagnostic under another
-rule's code or family.
-
-Phases and their success dependencies are declarative:
+The registry validates codes, phases, families, ordering and capabilities before
+analysis. A rule can emit only its own code and family.
 
 | Phase | Family | Requires successful phase |
 | --- | --- | --- |
@@ -369,14 +205,6 @@ Phases and their success dependencies are declarative:
 | `manifest` | `MANxxx` | `structure` |
 | `source` | `RHxxx` | `structure` |
 
-The `source` phase is independent of manifest policy. Python source rules can
-therefore run when repository discovery succeeds, even if
-`manifest.json` contains a schema or domain error.
-
-Rule selection filters collected diagnostics after analysis instead of skipping
-registered rules. Exact codes and complete family prefixes are resolved against
-the validated registry before analysis starts. `ignore` is applied after
-`select` and takes precedence. Context discovery and phase failure behavior
-therefore remain available to dependent rules even when a prerequisite rule's
-own diagnostic is not selected for display. The filtered diagnostics are the
-ones rendered, summarized, and used to calculate exit status.
+Source analysis is independent of manifest validity. Rule selection filters
+collected diagnostics after analysis, preserving shared discovery and phase
+dependencies. Only selected diagnostics determine output and exit status.

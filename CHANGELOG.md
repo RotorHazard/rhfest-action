@@ -2,6 +2,48 @@
 
 This changelog highlights user-facing changes in RHFest. The complete list of merged pull requests remains available in the corresponding GitHub release.
 
+## Unreleased
+
+## [4.0.0] - 2026-12-09
+
+### Breaking changes
+
+- The pre-commit hook changes from Docker in v3.3.0 to a native Python hook.
+  Install Python 3.12+ before updating the hook ref; Docker is no longer required.
+- The GitHub Action changes from Docker in v3.3.0 to native execution through uv.
+  GitHub-hosted Ubuntu is supported; custom runners need Bash and must support
+  uv and its provisioned Python runtime.
+- Runtime target selection from v3.3.0 is removed. Delete `with.target`,
+  CLI/pre-commit `--target` arguments and `RHFEST_TARGET`/`INPUT_TARGET` settings.
+  There is no replacement setting or manifest field.
+- Docker images are no longer published starting with v4.0.0. Replace direct
+  image usage with the pinned CLI, native Action or Python hook. Historical
+  images and v3 release refs remain available.
+
+When upgrading the hook ref, keep the same repository URL, hook ID, stages and
+selector arguments. If needed, set `language_version: python3.12` to select an
+installed supported interpreter. Existing v3 refs and moving v3 tags retain
+the Docker implementation.
+
+### Added
+
+- Standalone `rhfest` CLI distribution through PyPI, runnable with uvx or pipx
+  on Python 3.12+. The Action and hook install their selected Git ref.
+- Consistent package-version reporting, including `rhfest --version`.
+
+### RHAPI compatibility
+
+- RH003 distinguishes member availability between releases sharing an API version.
+- RH004 keeps minimum-API signature checks and adds advice for affected newer
+  stable releases in the same reviewed API major, grouping equivalent failures.
+- RH005 gives explicit deprecation/removal advice from the latest applicable
+  bundled stable release. Absence alone does not establish removal.
+- Better signature coverage for verified forwarding decorators and public method
+  aliases, with precise commit-pinned definition links in RH003/RH004 evidence.
+
+Compatibility warnings remain non-fatal and work offline. They do not rewrite
+the declared minimum or require dropping legacy support.
+
 ## [3.3.0] - 2026-12-08
 
 ### Added
@@ -186,7 +228,8 @@ The new rules report warnings without failing validation and support the existin
 - Initial release of the RHFest GitHub Action with plugin repository structure and manifest validation.
 - Added validation logging and GitHub Actions integration.
 
-[Unreleased]: https://github.com/RotorHazard/rhfest-action/compare/v3.3.0...develop
+[Unreleased]: https://github.com/RotorHazard/rhfest-action/compare/v4.0.0...develop
+[4.0.0]: https://github.com/RotorHazard/rhfest-action/compare/v3.3.0...v4.0.0
 [3.3.0]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.3...v3.3.0
 [3.2.3]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.1...v3.2.2
