@@ -110,7 +110,6 @@ class ValidationContext:
     manifest_source: str | None = None
     manifest_document: ManifestDocument | None = None
     python_sources: tuple[PythonSource, ...] | None = None
-    target_snapshot: str | None = None
     rhapi_analyses: dict[str, "RhapiAnalysis"] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )

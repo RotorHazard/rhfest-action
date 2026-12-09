@@ -413,6 +413,26 @@ def api_snapshots(declared: tuple[int, int], catalog: dict) -> tuple[dict, ...]:
     )
 
 
+def stable_snapshots(declared: tuple[int, int], catalog: dict) -> tuple[dict, ...]:
+    """List covered stable releases at/above the minimum in a reviewed API major."""
+    if declared[0] not in SUPPORTED_API_MAJORS:
+        return ()
+    return tuple(
+        sorted(
+            (
+                snapshot
+                for snapshot in catalog["snapshots"]
+                if snapshot["channel"] == "stable"
+                and parse_api_version(snapshot["api_version"])[0] == declared[0]
+                and parse_api_version(snapshot["api_version"]) >= declared
+            ),
+            key=lambda snapshot: tuple(
+                int(part) for part in snapshot["ref"].removeprefix("v").split(".")
+            ),
+        )
+    )
+
+
 def required_api(
     path: tuple[str, ...], declared: tuple[int, int], catalog: dict
 ) -> dict | None:

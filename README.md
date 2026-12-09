@@ -254,34 +254,38 @@ compatibility. RHFest does not rewrite the manifest or certify that a plugin
 works at runtime. See [catalog maintenance](docs/rhapi-catalog.md) for coverage,
 source provenance, reproducible updates, weekly draft PRs, and the follow-up rules.
 
-`RH004` checks statically resolved calls against the known signatures at the
-manifest's declared API version. It warns about incompatible keywords, argument
-counts, and required parameters, including changes to methods that already
-existed. It shares RH003's conservative alias and optional-feature analysis;
-unresolved argument expansion (`*args`/`**kwargs`), unknown decorator signatures,
-and callable property values are not proof of incompatibility. Every selected
-snapshot must provide a known signature rejecting the call before RH004 warns.
-Verified `callWithDatabaseWrapper` methods retain their underlying call shape;
-changed or arbitrary wrappers remain unknown. Public method aliases such as
-`rhapi.__` use their snapshot-specific target signatures while diagnostics keep
-the public alias name. Unresolved aliases remain unknown. Stable snapshots take
-precedence over prerelease and development observations. Warnings do not fail
-validation;
-`--ignore RH004` suppresses them.
+`RH004` checks statically resolved calls against the declared minimum API and
+covered official stable releases at or above that minimum in the same reviewed
+API major. It distinguishes minimum incompatibility from observed risks in named
+releases, including patch releases sharing an API version. A compatible newer
+release does not cancel a minimum finding; a valid minimum does not prove the
+call works in every later release. Equivalent failures are grouped into one
+warning per call and reason, with the affected snapshots and source evidence.
 
-`RH005` warns about explicitly deprecated or documented removed members. It
-checks the declared minimum API by default. To inspect a newer runtime's
-lifecycle state, select an exact bundled RotorHazard release:
+`RH005` gives modernization advice from explicit upstream deprecation/removal
+evidence in the latest bundled stable release of the applicable API major,
+provided that release is at or above the declared API minimum. Deprecated members
+are still present; removal and replacement advice require official evidence.
+Absence alone proves neither. This advice does not require dropping legacy
+support or raising `required_rhapi_version`.
+
+Both rules use the bundled catalog offline. They do not execute upstream code,
+inspect an installed RotorHazard runtime or claim complete runtime compatibility.
+Unknown signatures, absent members, unresolved calls and recognized compatibility
+fallbacks do not produce speculative signature findings. Prerelease/development
+snapshots do not generate forward-looking advice. Verified forwarding wrappers
+and public method aliases such as `rhapi.__` retain their known call shapes.
+Warnings remain non-fatal and can be filtered with normal `select`/`ignore` rules:
 
 ```bash
-uv run python -m rhfest.core --select RH005 --target v4.5.2
+uv run python -m rhfest.core --select RH003,RH004,RH005
 ```
 
-`RHFEST_TARGET` is also available for explicit runtime selection. The Action
-has no `target` input. This target applies to RH005, while RH003
-and RH004 keep checking the manifest minimum. Targets never download new data.
-Later removals do not invalidate old-version plugins by default. See the
-[RH005 rule](docs/rules.md#rh005--api-lifecycle-evidence) for evidence and coverage.
+See the [compatibility rules](docs/rules.md#rh004--api-call-signature-compatibility)
+and [catalog coverage](docs/rhapi-catalog.md) for limits and reproducible updates.
+For v4.0.0 migration, remove the old runtime-selection flag and environment
+setting described in the [changelog](CHANGELOG.md); no replacement target setting
+or manifest field is needed.
 
 ### LED effect delays
 
