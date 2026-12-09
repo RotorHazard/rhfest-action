@@ -51,11 +51,10 @@ rhfest --version
 Replace `X.Y.Z` with a version published to PyPI. The CLI validates the current
 directory; `GITHUB_WORKSPACE` can point it at another repository.
 
-Docker remains available for existing integrations:
-
-```bash
-docker run --rm -v "$(pwd)":/repo ghcr.io/rotorhazard/rhfest-action:v3.3.0
-```
+New Docker images stop with v4.0.0. Historical v3 images and release refs remain
+available. Replace direct image invocations with the pinned CLI above or the
+native Action/hook, and run from the plugin repository root. See the
+[consumer migration tracker](https://github.com/RotorHazard/rhfest-action/issues/403).
 
 ## Pre-commit
 

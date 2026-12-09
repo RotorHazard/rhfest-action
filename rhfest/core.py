@@ -16,9 +16,6 @@ def detect_base_path() -> Path:
     """Automatically detect the repository path to validate."""
     if workspace := os.getenv("GITHUB_WORKSPACE"):
         return Path(workspace).resolve()
-    docker_repository = Path("/repo")
-    if docker_repository.is_dir():
-        return docker_repository.resolve()
     return Path.cwd().resolve()
 
 
@@ -55,7 +52,7 @@ def _environment_selectors(name: str) -> str | None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    """Build the stable local and container command-line contract."""
+    """Build the local and integration command-line contract."""
     parser = argparse.ArgumentParser(prog="rhfest")
     parser.add_argument(
         "--version", action="version", version=f"RHFest {RHFEST_VERSION}"
