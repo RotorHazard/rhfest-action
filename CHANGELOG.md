@@ -6,6 +6,8 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ### RHAPI compatibility
 
+- Add per-member, per-snapshot definition spans and commit-pinned source links to RH003/RH004 evidence, including separate alias assignment and canonical definition references. Preserve semantic grouping and schema-3 compatibility while keeping lifecycle notices distinct.
+
 - Preserve independent RH004 minimum checks and add advisory signature checks for named official stable releases at or above the minimum in the same API major. Group equivalent failures without claiming entire API versions are incompatible or inferring removals from absence.
 - RH005 now gives evidence-backed modernization advice for the latest applicable bundled stable release. Deprecated-but-present and documented removal remain distinct; keeping legacy support and the declared minimum remains a developer decision.
 

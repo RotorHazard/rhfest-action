@@ -16,6 +16,7 @@ from rhfest.compatibility.catalog import (
     stable_snapshots,
 )
 from rhfest.compatibility.lifecycle import lifecycle_evidence
+from rhfest.compatibility.provenance import member_evidence
 from rhfest.compatibility.resolver import member_coverage
 from rhfest.models import (
     Capability,
@@ -92,7 +93,15 @@ class MinimumApiVersionRule(Rule):
                                 + ". No higher API minimum can express this "
                                 "difference. Provide a feature fallback. Absence "
                                 "does not establish deprecation or documented "
-                                "removal. Sources: "
+                                "removal. Definitions: "
+                                + ", ".join(
+                                    member_evidence(
+                                        provenance.path, item.snapshot, catalog
+                                    )["source"]
+                                    for item in coverage
+                                    if item.status == "present"
+                                )
+                                + ". Absence reviewed in sources: "
                                 + ", ".join(item["source"] for item in absent)
                             ),
                         )
@@ -118,6 +127,12 @@ class MinimumApiVersionRule(Rule):
                             help_text=(
                                 "Review required_rhapi_version or provide an older-API "
                                 f"fallback. Source: {evidence['source']}"
+                                + (
+                                    ". Canonical definition: "
+                                    + evidence["canonical_source"]
+                                    if "canonical_source" in evidence
+                                    else ""
+                                )
                             ),
                         )
                     )
@@ -213,6 +228,8 @@ class ApiCallSignatureRule(Rule):
                 + f". Source ({evidence['channel']}, {evidence['ref']}): "
                 + evidence["source"]
             )
+            if "canonical_source" in evidence:
+                detail += f". Canonical definition: {evidence['canonical_source']}"
             details.append(f"{label}: {detail}" if len(checks) > 1 else detail)
         return self.diagnostic(
             f"Call to 'rhapi.{'.'.join(path)}' is incompatible with "

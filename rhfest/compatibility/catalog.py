@@ -16,6 +16,11 @@ from rhfest.compatibility.aliases import (
 )
 from rhfest.compatibility.decorators import supported_decorators, verified_forwarders
 from rhfest.compatibility.markers import deprecation_marker
+from rhfest.compatibility.provenance import (
+    member_evidence,
+    source_span,
+    validate_member_sources,
+)
 
 SCHEMA_VERSION = 3
 CHANNEL_PRIORITY = {"stable": 0, "prerelease": 1, "development": 2}
@@ -103,6 +108,7 @@ def class_members(
         members[item.name] = {
             "kind": "property" if is_property else "method",
             "signature": None if is_property else method_signature(item, forwarders),
+            "_location": source_span(item),
         }
         marker = deprecation_marker(item, lines)
         if marker is not None:
@@ -172,7 +178,12 @@ def constructor_members(
                 | {pending for pending, count in remaining.items() if count > 0}
             )
             definition = method_alias(node.value, known, blocked)
-            additions = {name: definition or {"kind": "attribute", "signature": None}}
+            additions = {
+                name: {
+                    **(definition or {"kind": "attribute", "signature": None}),
+                    "_location": source_span(node),
+                }
+            }
             if not dynamic_alias_value(node.value):
                 additions.update(
                     namespace_members(node.value, name, classes, lines, forwarders)
@@ -206,6 +217,15 @@ def constructor_assignments(initializer: ast.FunctionDef) -> list[ast.Assign]:
 
 
 def extract_api(source: str) -> tuple[str, dict[str, dict]]:
+    """Retain the semantic extraction interface without internal source locations."""
+    version, members = _extract_api(source)
+    return version, {
+        path: {key: value for key, value in definition.items() if key != "_location"}
+        for path, definition in members.items()
+    }
+
+
+def _extract_api(source: str) -> tuple[str, dict[str, dict]]:
     """Extract public members from an official RHAPI source snapshot."""
     tree = ast.parse(source)
     version = literal_api_version(tree)
@@ -253,7 +273,7 @@ def build_catalog(
     members: dict[str, list[dict]] = {}
     for provenance, source in snapshots:
         try:
-            version, definitions = extract_api(source)
+            version, definitions = _extract_api(source)
         except (ValueError, TypeError, SyntaxError) as err:
             msg = (
                 f"Cannot extract {provenance.get('ref', provenance.get('tag'))}: {err}"
@@ -263,17 +283,33 @@ def build_catalog(
         channel = provenance.get("channel", "stable")
         identity = provenance.get("id", ref)
         snapshot = {key: value for key, value in provenance.items() if key != "tag"}
-        snapshot.update(id=identity, ref=ref, channel=channel, api_version=version)
+        snapshot.update(
+            id=identity,
+            ref=ref,
+            channel=channel,
+            api_version=version,
+            line_count=len(source.splitlines()),
+        )
         snapshots_data.append(snapshot)
-        for path, definition in definitions.items():
+        for path, extracted in definitions.items():
+            definition = {
+                key: value for key, value in extracted.items() if key != "_location"
+            }
+            span = extracted.get("_location")
+            if span is None or not (
+                1 <= span["line"] <= span["end_line"] <= snapshot["line_count"]
+            ):
+                msg = f"Incomplete RHAPI source span for {path} in {ref}"
+                raise ValueError(msg)
             variants = members.setdefault(path, [])
             variant = next(
                 (item for item in variants if item["definition"] == definition), None
             )
             if variant is None:
-                variant = {"definition": definition, "snapshots": []}
+                variant = {"definition": definition, "snapshots": [], "sources": {}}
                 variants.append(variant)
             variant["snapshots"].append(snapshot["id"])
+            variant["sources"][snapshot["id"]] = span
     return {
         "schema_version": SCHEMA_VERSION,
         "repository": REPOSITORY,
@@ -359,6 +395,7 @@ def validate_catalog(catalog: dict) -> None:
                 raise ValueError("Invalid RHAPI deprecation evidence")
             seen.update(references)
     validate_aliases(catalog)
+    validate_member_sources(catalog)
     validate_removals(catalog)
 
 
@@ -378,6 +415,10 @@ def validate_snapshot(snapshot: dict) -> None:
         != f"https://github.com/{REPOSITORY}/blob/{commit}/{SOURCE_PATH}"
     ):
         raise ValueError("Invalid RHAPI snapshot provenance")
+    if "line_count" in snapshot and (
+        type(snapshot["line_count"]) is not int or snapshot["line_count"] < 1
+    ):
+        raise ValueError("Invalid RHAPI source line count")
     if channel == "development":
         if snapshot.get("id") != f"development:{commit}":
             raise ValueError("Development snapshots must use immutable identities")
@@ -472,8 +513,12 @@ def required_api(
         ),
     )
     if declared_published and not published:
-        return earliest
-    return earliest if parse_api_version(earliest["api_version"]) > declared else None
+        return member_evidence(path, earliest, catalog)
+    return (
+        member_evidence(path, earliest, catalog)
+        if parse_api_version(earliest["api_version"]) > declared
+        else None
+    )
 
 
 def validate_removals(catalog: dict) -> None:
