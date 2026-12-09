@@ -8,11 +8,13 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ### Breaking changes
 
-- The GitHub Action and pre-commit hook run natively instead of building Docker
-  images. The Action supports GitHub-hosted Ubuntu and provisions Python itself.
-  The hook requires an installed Python 3.12+ interpreter.
-- Runtime target selection is removed. Delete `with.target`, CLI/pre-commit
-  `--target` arguments and `RHFEST_TARGET`/`INPUT_TARGET` environment settings.
+- The pre-commit hook changes from Docker in v3.3.0 to a native Python hook.
+  Install Python 3.12+ before updating the hook ref; Docker is no longer required.
+- The GitHub Action changes from Docker in v3.3.0 to native execution through uv.
+  GitHub-hosted Ubuntu is supported; custom runners need Bash and must support
+  uv and its provisioned Python runtime.
+- Runtime target selection from v3.3.0 is removed. Delete `with.target`,
+  CLI/pre-commit `--target` arguments and `RHFEST_TARGET`/`INPUT_TARGET` settings.
   There is no replacement setting or manifest field.
 - Docker images are no longer published starting with v4.0.0. Replace direct
   image usage with the pinned CLI, native Action or Python hook. Historical
