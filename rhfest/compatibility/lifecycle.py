@@ -1,50 +1,14 @@
-"""Conservative lifecycle evidence and explicit RotorHazard target selection."""
+"""Evidence-backed lifecycle advice from the latest bundled stable release."""
 
 from dataclasses import dataclass
 
-from rhfest.compatibility.catalog import (
-    SUPPORTED_API_MAJORS,
-    api_snapshots,
-    parse_api_version,
-)
+from rhfest.compatibility.catalog import parse_api_version, stable_snapshots
 from rhfest.compatibility.resolver import member_coverage
-
-
-class CompatibilityTargetError(ValueError):
-    """An explicitly requested RotorHazard snapshot is not in the offline catalog."""
-
-
-def resolve_target(value: str, catalog: dict) -> dict:
-    """Accept only known immutable snapshot IDs, allowing a release's omitted v."""
-    for snapshot in catalog["snapshots"]:
-        identity = snapshot["id"]
-        if value == identity or (
-            snapshot["channel"] != "development"
-            and value.removeprefix("v") == identity.removeprefix("v")
-        ):
-            return snapshot
-    msg = f"Unknown RotorHazard target {value!r}; choose a bundled snapshot ID."
-    raise CompatibilityTargetError(msg)
-
-
-def target_snapshots(
-    value: str, declared: tuple[int, int] | None, catalog: dict
-) -> tuple[dict, ...]:
-    """Select one explicit snapshot without crossing an unreviewed API major."""
-    if declared is not None and declared[0] not in SUPPORTED_API_MAJORS:
-        return ()
-    snapshot = resolve_target(value, catalog)
-    target_api = parse_api_version(snapshot["api_version"])
-    if target_api[0] not in SUPPORTED_API_MAJORS or (
-        declared is not None and target_api[0] != declared[0]
-    ):
-        return ()
-    return (snapshot,)
 
 
 @dataclass(frozen=True, slots=True)
 class LifecycleEvidence:
-    """A consistently documented lifecycle state at covered target snapshots."""
+    """Explicit lifecycle evidence for the latest applicable stable snapshot."""
 
     status: str
     message: str
@@ -57,53 +21,40 @@ def lifecycle_evidence(
     path: tuple[str, ...],
     declared: tuple[int, int] | None,
     catalog: dict,
-    target: str | None = None,
 ) -> LifecycleEvidence | None:
-    """Do not extrapolate lifecycle state to a runtime or a different API major."""
-    if declared is not None and declared[0] not in SUPPORTED_API_MAJORS:
+    """Advise only from explicit evidence in the latest applicable stable release."""
+    if declared is None:
         return None
-    if target is not None:
-        snapshots = target_snapshots(target, declared, catalog)
-    elif declared is not None:
-        snapshots = api_snapshots(declared, catalog)
-    else:
+    snapshots = stable_snapshots((declared[0], 0), catalog)
+    if not snapshots:
         return None
-    member = ".".join(path)
-    results = []
-    for coverage in member_coverage(path, tuple(snapshots), catalog):
-        snapshot = coverage.snapshot
-        definition = coverage.definition
-        if definition is not None and "deprecation" in definition:
-            marker = definition["deprecation"]
-            results.append(
-                LifecycleEvidence(
-                    "deprecated",
-                    marker["message"],
-                    f"{snapshot['source']}#L{marker['line']}",
-                    snapshot,
-                )
-            )
-            continue
-        notice = next(
-            (
-                item
-                for item in catalog["removals"]
-                if item["member"] == member and snapshot["id"] in item["snapshots"]
-            ),
-            None,
+    snapshot = snapshots[-1]
+    if parse_api_version(snapshot["api_version"]) < declared:
+        return None
+    coverage = member_coverage(path, (snapshot,), catalog)[0]
+    definition = coverage.definition
+    if definition is not None and "deprecation" in definition:
+        marker = definition["deprecation"]
+        return LifecycleEvidence(
+            "deprecated",
+            marker["message"],
+            f"{snapshot['source']}#L{marker['line']}",
+            snapshot,
         )
-        if definition is None and notice is not None:
-            results.append(
-                LifecycleEvidence(
-                    "removed",
-                    notice["quote"],
-                    notice["source"],
-                    snapshot,
-                    notice.get("replacement"),
-                )
-            )
-        else:
-            return None
-    if not results or len({item.status for item in results}) != 1:
-        return None
-    return results[0]
+    notice = next(
+        (
+            item
+            for item in catalog["removals"]
+            if item["member"] == ".".join(path) and snapshot["id"] in item["snapshots"]
+        ),
+        None,
+    )
+    if definition is None and notice is not None:
+        return LifecycleEvidence(
+            "removed",
+            notice["quote"],
+            notice["source"],
+            snapshot,
+            notice.get("replacement"),
+        )
+    return None

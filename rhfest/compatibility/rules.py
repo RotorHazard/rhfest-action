@@ -3,12 +3,17 @@
 import ast
 
 from rhfest.compatibility.analysis import analysis_for
-from rhfest.compatibility.calls import CallMismatch, incompatible_call
+from rhfest.compatibility.calls import (
+    CallMismatch,
+    incompatible_call,
+    incompatible_snapshots,
+)
 from rhfest.compatibility.catalog import (
     api_snapshots,
     load_catalog,
     parse_api_version,
     required_api,
+    stable_snapshots,
 )
 from rhfest.compatibility.lifecycle import lifecycle_evidence
 from rhfest.compatibility.resolver import member_coverage
@@ -120,7 +125,7 @@ class MinimumApiVersionRule(Rule):
 
 
 class ApiCallSignatureRule(Rule):
-    """RH004: check the minimum API and an optional explicit target snapshot."""
+    """RH004: advise on minimum and release-specific signature incompatibilities."""
 
     code = "RH004"
     family = RuleFamily.ROTORHAZARD
@@ -130,16 +135,17 @@ class ApiCallSignatureRule(Rule):
     requires = frozenset({Capability.PYTHON_SOURCES, Capability.MANIFEST_DATA})
 
     def check(self, context: ValidationContext) -> list[Diagnostic]:
-        """Check minimum and target contracts, merging equivalent failures."""
+        """Check the minimum separately from named stable release risks."""
         manifest = context.manifest_data
         declared = (
             parse_api_version(manifest.get("required_rhapi_version"))
             if isinstance(manifest, dict)
             else None
         )
-        if declared is None and context.target_snapshot is None:
+        if declared is None:
             return []
         catalog = load_catalog()
+        snapshots = stable_snapshots(declared, catalog)
         diagnostics = []
         for source in context.python_sources or ():
             analysis = analysis_for(context, source)
@@ -149,39 +155,32 @@ class ApiCallSignatureRule(Rule):
                 checks: list[tuple[str, CallMismatch]] = []
                 minimum = incompatible_call(call, provenance.path, declared, catalog)
                 if minimum is not None:
-                    checks.append((f"RHAPI {declared[0]}.{declared[1]}", minimum))
-                if context.target_snapshot is not None:
-                    target = incompatible_call(
-                        call,
-                        provenance.path,
-                        declared,
-                        catalog,
-                        target=context.target_snapshot,
+                    checks.append(
+                        (f"declared minimum RHAPI {declared[0]}.{declared[1]}", minimum)
                     )
-                    if target is not None:
-                        evidence = target.evidence
+                for snapshot in snapshots:
+                    mismatch = incompatible_snapshots(
+                        call, provenance.path, (snapshot,), catalog
+                    )
+                    if mismatch is not None:
                         checks.append(
                             (
                                 (
-                                    f"target RotorHazard {evidence['id']} "
-                                    f"({evidence['channel']}; "
-                                    f"RHAPI {evidence['api_version']})"
+                                    f"observed stable RotorHazard {snapshot['id']} "
+                                    f"(RHAPI {snapshot['api_version']})"
                                 ),
-                                target,
+                                mismatch,
                             )
                         )
-                if len(checks) == 2 and (
-                    checks[0][1].reason == checks[1][1].reason
-                    and checks[0][1].node is checks[1][1].node
-                ):
-                    diagnostics.append(
-                        self._call_diagnostic(source, provenance.path, checks)
+                grouped: dict[tuple[str, int], list[tuple[str, CallMismatch]]] = {}
+                for label, mismatch in checks:
+                    grouped.setdefault((mismatch.reason, id(mismatch.node)), []).append(
+                        (label, mismatch)
                     )
-                else:
-                    diagnostics.extend(
-                        self._call_diagnostic(source, provenance.path, [check])
-                        for check in checks
-                    )
+                diagnostics.extend(
+                    self._call_diagnostic(source, provenance.path, group)
+                    for group in grouped.values()
+                )
         return diagnostics
 
     def _call_diagnostic(
@@ -222,12 +221,8 @@ class ApiCallSignatureRule(Rule):
             path=source.relative_path,
             **location,
             help_text=". ".join(details)
-            + (
-                ". Check arguments, the declared API, or a fallback."
-                if len(checks) == 1 and not checks[0][0].startswith("target ")
-                else ". Check arguments against the reported signatures "
-                "or provide a fallback."
-            ),
+            + ". Review arguments or a compatibility fallback; this advice does not "
+            "require raising the manifest minimum.",
         )
 
 
@@ -242,7 +237,7 @@ class ApiLifecycleRule(Rule):
     requires = frozenset({Capability.PYTHON_SOURCES, Capability.MANIFEST_DATA})
 
     def check(self, context: ValidationContext) -> list[Diagnostic]:
-        """Use declared API snapshots unless a runtime snapshot was selected."""
+        """Advise from lifecycle evidence in the latest eligible stable release."""
         manifest = context.manifest_data
         declared = (
             parse_api_version(manifest.get("required_rhapi_version"))
@@ -256,16 +251,12 @@ class ApiLifecycleRule(Rule):
             for node, provenance in analysis.accesses:
                 if id(node) in analysis.guarded_attributes:
                     continue
-                evidence = lifecycle_evidence(
-                    provenance.path, declared, catalog, context.target_snapshot
-                )
+                evidence = lifecycle_evidence(provenance.path, declared, catalog)
                 if evidence is None:
                     continue
-                target = (
-                    f"RotorHazard {evidence.snapshot['ref']} "
-                    f"({evidence.snapshot['channel']})"
-                    if context.target_snapshot
-                    else f"declared RHAPI {declared[0]}.{declared[1]}"
+                release = (
+                    f"latest bundled stable RotorHazard {evidence.snapshot['id']} "
+                    f"(RHAPI {evidence.snapshot['api_version']})"
                 )
                 availability = (
                     "is available but deprecated"
@@ -280,11 +271,12 @@ class ApiLifecycleRule(Rule):
                 diagnostics.append(
                     self.diagnostic(
                         f"Public RHAPI member 'rhapi.{'.'.join(provenance.path)}' "
-                        f"{availability} for {target}.",
+                        f"{availability} in {release}.",
                         path=source.relative_path,
                         **locate_attribute(source.source, node),
                         help_text=f"{evidence.message}{replacement} "
-                        f"Source: {evidence.source}",
+                        f"Source: {evidence.source}. Modernization advice; "
+                        "retaining legacy support remains your decision.",
                     )
                 )
         return diagnostics

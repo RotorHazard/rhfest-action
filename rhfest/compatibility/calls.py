@@ -4,8 +4,7 @@ import ast
 import inspect
 from dataclasses import dataclass
 
-from rhfest.compatibility.catalog import SUPPORTED_API_MAJORS, api_snapshots
-from rhfest.compatibility.lifecycle import target_snapshots
+from rhfest.compatibility.catalog import api_snapshots
 from rhfest.compatibility.resolver import member_coverage
 
 
@@ -82,23 +81,23 @@ def binding_error(
 def incompatible_call(
     call: ast.Call,
     path: tuple[str, ...],
-    declared: tuple[int, int] | None,
+    declared: tuple[int, int],
     catalog: dict,
-    *,
-    target: str | None = None,
 ) -> CallMismatch | None:
-    """Warn only if every selected minimum or explicit target signature rejects."""
-    if (
-        (declared is not None and declared[0] not in SUPPORTED_API_MAJORS)
-        or any(isinstance(argument, ast.Starred) for argument in call.args)
-        or any(keyword.arg is None for keyword in call.keywords)
+    """Preserve the conservative minimum check across all selected API snapshots."""
+    return incompatible_snapshots(call, path, api_snapshots(declared, catalog), catalog)
+
+
+def incompatible_snapshots(
+    call: ast.Call,
+    path: tuple[str, ...],
+    snapshots: tuple[dict, ...],
+    catalog: dict,
+) -> CallMismatch | None:
+    """Prove binding failures only for the supplied covered snapshot definitions."""
+    if any(isinstance(argument, ast.Starred) for argument in call.args) or any(
+        keyword.arg is None for keyword in call.keywords
     ):
-        return None
-    if target is not None:
-        snapshots = target_snapshots(target, declared, catalog)
-    elif declared is not None:
-        snapshots = api_snapshots(declared, catalog)
-    else:
         return None
     coverage = member_coverage(path, snapshots, catalog)
     if not coverage or any(item.status != "present" for item in coverage):

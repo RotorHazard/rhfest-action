@@ -9,7 +9,7 @@ RH003–RH005 share a context-local cache of source provenance, public accesses,
 calls and compatibility guards. This reduces repeated source analysis without
 changing catalog selection, compatibility evidence or diagnostic ordering.
 The cache stores facts for an exact parsed source snapshot; it never shares
-results across validation contexts or caches manifest/target decisions. See the
+results across validation contexts or caches compatibility decisions. See the
 [rule authoring contract](rules.md#adding-a-rule) for details.
 
 ## Data and coverage
@@ -51,19 +51,33 @@ a catalogued path present in a snapshot, a catalogued path absent there, and an
 unknown public path. Uncovered API versions have no selected snapshots.
 A present method can still have an unknown signature.
 
-RH003 reports mixed availability across those selected snapshots, naming the
-exact snapshot IDs where the member is present and absent. Additions,
-disappearances and reintroductions within an API version do not establish an
-API-version boundary: no higher API minimum is invented. RH004 requires a known
-method signature in every selected snapshot and warns only if all reject the
-call; any accepted or unknown shape, or missing member, suppresses the signature
-warning. An explicit target adds an exact-snapshot RH004 signature check while
-preserving the minimum check; equivalent findings are combined. Unknown target
-signatures and absence yield no signature/removal claim. RH005 still requires
-consistent explicit lifecycle evidence across all selected snapshots, or
-evidence for the explicitly selected target.
-These checks describe only bundled observations, not missing releases or a
-continuous range of supported RotorHazard versions.
+RH003 checks minimum availability only, including mixed availability in selected
+snapshots sharing the declared API. It names observed presence and absence
+without inventing a higher API minimum or documented removal.
+
+RH004 preserves that minimum's independent signature check. It also checks each
+covered official stable release at or above the declared API minimum in the same
+reviewed major. Proven failures are scoped to named snapshots, including partial
+incompatibility within one API version. Equivalent call/reason findings are
+grouped with their source evidence. Unknown or absent definitions do not supply
+signature proof, and gaps are not extrapolated. A newer compatible signature does
+not cancel a minimum finding. Prerelease/development snapshots never generate
+forward-looking advice.
+
+RH005 uses explicit lifecycle evidence from the latest eligible stable release
+in numeric RotorHazard release order, not a single representative API version.
+That release must meet the declared API minimum in the same reviewed major.
+Deprecated-but-present and documented removal remain distinct, and absence never
+establishes removal or a replacement. Evidence for an earlier snapshot is not
+automatically extended to the latest one. Unknown latest evidence gives no
+lifecycle finding.
+
+This policy is advisory. It never rewrites the manifest minimum, selects a runtime
+for the user or claims knowledge of an installed version. Keeping legacy support
+remains a developer decision. Coverage describes the bundled observations only,
+not missing releases or a continuous range of full behavioral compatibility.
+There is no runtime-selection setting, manifest field or Action input. See the
+[v4.0.0 migration notes](../CHANGELOG.md) for removal of the earlier configuration.
 
 Development-only members are reported as development observations,
 even when upstream has not incremented the API constant yet. Published evidence
@@ -174,7 +188,7 @@ that contradict member availability fail generation. It never interprets
 absence as a removal notice or extends notices to unreviewed future snapshots.
 The validated notices are embedded in `catalog.json`; normal validation does
 not fetch or parse upstream sources. See the [RH005 rule](rules.md#rh005--api-lifecycle-evidence)
-for default and explicit target semantics.
+for latest-stable modernization advice and its limits.
 
 ## Reproduce the pinned catalog offline
 
@@ -267,7 +281,7 @@ release; it does not change the behavior of an already released RHFest version.
 - [RH004 #388](https://github.com/RotorHazard/rhfest-action/issues/388): call
   signature compatibility, including parameters added to existing methods.
 - [RH005 #389](https://github.com/RotorHazard/rhfest-action/issues/389): verified
-  official deprecations/removals and explicit target-version semantics.
+  official deprecations/removals and latest-stable modernization advice.
 
 RH003, RH004, and RH005 use the bundled catalog for member introductions, call
 signature compatibility, and explicit lifecycle evidence respectively. None of

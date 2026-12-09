@@ -107,8 +107,9 @@ def test_release_availability_diagnostic_does_not_invent_minimum(
     path.write_text("def initialize(rhapi):\n    rhapi.db.feature(wrong=True)\n")
     result = ValidationEngine().run(ValidationContext(root))
     assert result.exit_code == 0
-    assert len(result.diagnostics) == 1
-    diagnostic = result.diagnostics[0]
+    minimum_findings = [item for item in result.diagnostics if item.code == "RH003"]
+    assert len(minimum_findings) == 1
+    diagnostic = minimum_findings[0]
     assert diagnostic.code == "RH003"
     assert diagnostic.line == 2
     assert "absent in v4.2.0, v4.2.2" in diagnostic.message

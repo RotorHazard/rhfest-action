@@ -185,108 +185,91 @@ certify runtime compatibility. See [catalog maintenance](rhapi-catalog.md).
 
 ### RH004 — API call signature compatibility
 
-Warn when a statically resolved public RHAPI call is rejected by every known
-signature at the manifest's declared `required_rhapi_version`. This covers
-unexpected keyword arguments, too many positional arguments, missing required
-parameters, positional-only/keyword-only restrictions, repeated keywords, and
-parameters supplied twice. Defaults and variadic parameters follow Python's
-argument-binding semantics; upstream code and argument expressions are never
-executed. Parameter types and values are not checked.
+Warn about statically resolved RHAPI calls with proven argument-binding failures.
+The manifest's `required_rhapi_version` remains a declared minimum, not a promise
+of compatibility with every later RotorHazard release or a runtime selection.
+RHFest never raises or rewrites that minimum automatically.
 
-RH004 reuses RH000's ASTs and the public-path provenance shared with RH001 and
-RH003, including simple local aliases to bound methods. It compares only exact,
-covered API versions within a reviewed API major. Stable snapshots take
-precedence over prereleases, then development snapshots. If multiple signatures
-exist for the same selected API/channel, accepting any known signature prevents
-a finding. Every selected snapshot must contain the member with a known
-signature before RH004 can warn. A missing member, unknown decorator signature,
-or callable property prevents a signature finding; a signature observed in one
-release is not extrapolated to another. RH004 does not extrapolate a signature
-from a neighboring API minor.
+The minimum check compares all selected snapshots at the exact declared API.
+Stable snapshots take precedence, then prerelease and development observations
+when no higher-priority channel covers that API. Every selected member signature
+must be known and reject the call before a minimum incompatibility is reported.
+Any accepted or unknown shape, missing member or uncovered minimum suppresses
+that minimum finding. API versions are not interpolated across gaps.
 
-The bundled signatures include methods decorated with the verified upstream
-`callWithDatabaseWrapper` implementation. Its full AST must match the reviewed
-forwarding code in that snapshot, with unambiguous decorator/import bindings.
-The extractor preserves the wrapped method's argument categories and strips an
-instance/class receiver once. Unknown or changed wrappers and unsupported
-descriptor ordering remain unresolved; the decorator name alone is not proof.
-See [verified forwarding decorators](rhapi-catalog.md#verified-forwarding-decorators)
-for the supported combinations and immutable source references.
+Independently, release advice checks every covered official stable snapshot in
+the same reviewed API major whose API version is at or above the minimum, through
+the latest bundled stable release. Each snapshot is checked against its own
+signature. A minimum-compatible call may still have an observed signature risk
+in some releases; a newer compatible release does not cancel a minimum finding.
+Mixed compatible/incompatible snapshots sharing an API version are described by
+name, never as proof that the entire API version is incompatible. An uncovered
+minimum may still allow a finding about a specifically observed newer stable
+snapshot; it does not establish a minimum contract for the uncovered version.
+Prerelease/development snapshots do not generate release advice.
 
-Explicit public root method aliases, including `rhapi.__`, use the bound target
-signature recorded for each snapshot. Diagnostics keep the public alias name.
-Missing, cyclic or dynamic targets remain unknown; a known signature in another
-release is not sufficient. See [public method aliases](rhapi-catalog.md#public-method-aliases).
+Equivalent binding errors for the same call and source token are grouped into
+one warning, distinguishing the declared minimum and named stable snapshots.
+The evidence retains each scope's signatures and immutable source URL. Different
+binding errors remain separate, in minimum-first then numeric release order.
+Unknown signatures, missing members, properties, unresolved calls and incomplete
+coverage supply no signature proof. Absence is never treated as documented
+removal, and no neighboring release supplies a missing signature.
 
-Calls protected by RH003's recognized feature/version guards or explicit
-`AttributeError`/`TypeError` fallback regions are excluded conservatively. Dynamic
-call targets, callable property/attribute values, unresolved `*args`/`**kwargs`,
-and members missing from the target API are not signature findings. RH003
-handles newer member introductions separately.
+RH004 consumes the shared context-local provenance analysis, including simple
+root, namespace and bound-method aliases. It preserves the alias name and source
+range used by the plugin. Known signatures include the
+[verified forwarding decorator](rhapi-catalog.md#verified-forwarding-decorators)
+and [public method aliases](rhapi-catalog.md#public-method-aliases).
+Unexpected keywords, positional/keyword-only restrictions, repeated arguments,
+missing required parameters, defaults and variadic parameters follow Python
+binding semantics without evaluating argument values. Unknown defaults display
+as `...`; parameter types and behavior are not checked.
 
-An explicit `--target SNAPSHOT` or `RHFEST_TARGET` adds a separate signature
-check against that exact bundled snapshot, using the same stable/prerelease/
-development ID resolution as RH005. It never replaces the manifest minimum
-check: a target-compatible call may still warn about its declared minimum, and
-a minimum-compatible call may warn about the target. Without a target only the
-minimum contract is checked. An uncovered minimum version does not prevent
-checking a known target within a reviewed API major; cross-major comparisons
-remain outside coverage.
+Existing feature/version guards and `AttributeError`/`TypeError` fallbacks remain
+conservative exclusions for both minimum and release checks. Compound predicates
+are not evaluated; a guarded path is not a promise of compatibility. Unresolved
+`*args`/`**kwargs`, arbitrary decorators and callable property values stay unknown.
 
-Target findings name the RotorHazard snapshot, channel and RHAPI version.
-Equivalent binding errors at the same source location are combined into one
-warning identifying both scopes and preserving each scope's signatures and
-source evidence. Different binding errors remain separate, in minimum-then-target
-order. The same guard and dynamic-argument exclusions apply to both checks.
-Missing members, properties and unknown target signatures do not establish
-signature incompatibility or documented removal; no neighboring snapshot is
-used as a substitute.
-
-Diagnostics identify the member, declared API, incompatible argument or binding
-error, known bound signatures, and an immutable upstream source reference.
-Unknown default values are displayed as `...`. This is a warning-first rollout:
-findings do not fail builds, and normal selection controls including
-`--ignore RH004` apply. An absence of findings does not certify runtime
-compatibility or later versions' behavior.
+RH004 is advisory: warnings do not fail validation, and normal selection controls
+including `--ignore RH004` apply. Reviewing call arguments or a compatibility
+fallback remains the developer's decision; newer-release advice does not require
+raising the manifest minimum. No finding certifies full runtime compatibility.
 
 ### RH005 — API lifecycle evidence
 
-Warn about statically established public RHAPI members that are explicitly
-marked deprecated or documented as removed at the selected target. A
-**deprecated** member is still present in the target source. A **removed** member
-requires a reviewed official notice and confirmed absence in that target.
-Missing members, similar method names, and changes in behavior do not establish
-removal or a replacement.
+Give modernization advice using explicit upstream evidence in the latest bundled
+**stable** RotorHazard release of the declared minimum's reviewed API major,
+provided that release meets the declared API minimum. A deprecated member is
+still present in that snapshot. A removed member needs a reviewed official notice
+for that exact snapshot and confirmed absence there. Replacement advice is
+included only when explicitly named by the official evidence.
 
-By default, the target is the manifest's exact declared RHAPI version. Stable
-snapshots take precedence over prerelease and development snapshots. All
-snapshots in the selected API/channel must agree on the lifecycle state;
-ambiguous patch-level history yields no finding. A member deprecated or removed
-only in a later API does not invalidate a legitimate older minimum.
+RH005 uses that release's own definitions and notices; it does not extend an
+older notice to later snapshots, borrow an older deprecation when the latest
+state is unknown, or infer removal/replacement from absence. Different API majors
+and prerelease/development snapshots do not supply default lifecycle advice.
+Missing/invalid minimum declarations and coverage entirely below the minimum
+produce no speculative advice. A latest stable release below the API minimum
+does not cause a fallback to an older release. Selection uses numeric RotorHazard
+release order, independently of API version labels shared by multiple releases.
 
-To inspect lifecycle state for a particular runtime, pass `--target v4.5.2`
-or set `RHFEST_TARGET`. The CLI flag overrides the environment variable.
-Release IDs may omit `v`;
-prereleases and development snapshots require their exact bundled IDs (a
-development ID includes its commit SHA). Unknown targets fail configuration with
-exit code 2 and never trigger a download. Unreviewed API majors are not enabled.
-The target selects RH005 lifecycle evidence and adds an exact-snapshot signature
-check to RH004. RH003 still checks the manifest minimum; RH004 always keeps its
-minimum check alongside any target check.
-It does not certify complete runtime compatibility.
+The recognized extractor marker is an unconditional leading method-body comment
+starting with `Deprecated.`. Conditional warnings and parameter-level notes are
+not member-wide evidence. Reviewed removal notices pin the official source,
+quote, hash and affected snapshots. See [catalog lifecycle evidence](rhapi-catalog.md#lifecycle-evidence).
 
-RH005 shares the existing public-member alias analysis and excludes recognized
-feature/version guards and `AttributeError` fallback regions. Dynamic access,
-unknown versions, cross-major assumptions, and missing evidence produce no
-speculative finding. Simple method aliases are diagnosed where the member is
-first retrieved. Normal select/ignore controls apply, including `--ignore RH005`.
-Warnings alone do not fail validation.
+RH005 shares provenance and attribute guards with RH003, including simple method
+aliases. `AttributeError` fallbacks and feature/version checks are excluded
+conservatively. A method alias retains its original deprecation evidence, while
+removal advice still requires a notice for the public path being diagnosed.
 
-Diagnostics distinguish available-but-deprecated members from documented
-removals and include the affected target and an immutable evidence link. A
-replacement is suggested only when the reviewed official removal notice names
-it explicitly. See [catalog maintenance](rhapi-catalog.md) for supported evidence
-formats and the current coverage.
+Messages identify the latest bundled stable release and distinguish
+`available but deprecated` from `documented as removed`, with immutable evidence
+links. They do not claim knowledge of the user's installed version or require an
+upgrade, dropping legacy support, or changing the manifest minimum. Findings are
+warnings with the existing selection, ignore and exit-status behavior; use
+`--ignore RH005` to filter them.
 
 ### RH006 — Delay calls in registered LED effect handlers
 
@@ -408,7 +391,7 @@ analysis. Cache entries are local to the context and tied to the exact
 `PythonSource` object, so a newly parsed snapshot replaces the entry for that
 path even when its text is unchanged. AST nodes and guard IDs are never reused
 from a different context or source snapshot. Source snapshots are treated as
-read-only. Manifest requirements, target selection and diagnostics are not
+read-only. Manifest requirements, catalog evidence and diagnostics are not
 cached, so rules evaluate the current compatibility inputs on every check.
 
 Structure errors prevent the manifest phase from running. MAN000 converts

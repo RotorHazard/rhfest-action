@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from rhfest.compatibility import analysis
+from rhfest.compatibility.catalog import build_catalog
 from rhfest.compatibility.rules import (
     ApiCallSignatureRule,
     ApiLifecycleRule,
@@ -19,10 +20,11 @@ from rhfest.engine import ValidationEngine
 from rhfest.models import ManifestDocument, PythonSource, ValidationContext
 from rhfest.rules import PythonSourceRule
 from rhfest.selection import RuleSelection
+from tests.test_api_compatibility import snapshot
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SOURCE = (FIXTURES / "rhapi_shared_analysis.txt").read_text()
-EXPECTED = json.loads((FIXTURES / "rhapi_shared_target_diagnostics.json").read_text())
+EXPECTED = json.loads((FIXTURES / "rhapi_shared_advisory_diagnostics.json").read_text())
 COMPATIBILITY_RULES = (
     MinimumApiVersionRule(),
     ApiCallSignatureRule(),
@@ -43,7 +45,6 @@ def context(
         root,
         plugin_dir=plugin,
         manifest_document=ManifestDocument(json.dumps(valid_manifest), valid_manifest),
-        target_snapshot="v4.3.0",
     )
 
 
@@ -212,32 +213,39 @@ def test_same_path_and_content_with_new_ast_are_not_reused(
     assert first.guarded_calls.isdisjoint(second.guarded_calls)
 
 
-def test_manifest_and_target_evidence_are_not_cached(
-    context: ValidationContext, analyzed_trees: list[ast.Module]
+def test_manifest_and_catalog_evidence_are_not_cached(
+    context: ValidationContext,
+    analyzed_trees: list[ast.Module],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Reuse source facts while each rule evaluates the current compatibility inputs."""
     engine = ValidationEngine([PythonSourceRule(), *COMPATIBILITY_RULES])
     assert [asdict(item) for item in engine.run(context).diagnostics] == EXPECTED
     manifest = {**context.manifest_data, "required_rhapi_version": "1.7"}
     context.manifest_document = ManifestDocument(json.dumps(manifest), manifest)
-    context.target_snapshot = "v4.2.0"
-    for rule in (MinimumApiVersionRule(), ApiLifecycleRule()):
-        assert rule.check(context) == []
+    assert MinimumApiVersionRule().check(context) == []
+    assert ApiCallSignatureRule().check(context) == []
+    assert ApiLifecycleRule().check(context)
+    source = (
+        "API_VERSION_MAJOR=1\nAPI_VERSION_MINOR=7\n"
+        "class RHAPI:\n"
+        "    def __init__(self): self.db=DatabaseAPI(); self.filters=FilterAPI()\n"
+        "class DatabaseAPI:\n    def pilots(self): pass\n"
+        "class FilterAPI:\n    def add(self, hook, name, fn, priority=0): pass\n"
+    )
+    refreshed = build_catalog([snapshot("v4.9.0", source)])
+    monkeypatch.setattr("rhfest.compatibility.rules.load_catalog", lambda: refreshed)
     findings = ApiCallSignatureRule().check(context)
     assert len(findings) == 1
-    assert "target RotorHazard v4.2.0" in findings[0].message
-    context.target_snapshot = None
-    assert ApiCallSignatureRule().check(context) == []
+    assert "stable RotorHazard v4.9.0" in findings[0].message
+    assert ApiLifecycleRule().check(context) == []
     assert len(analyzed_trees) == 1
 
 
-def test_no_target_retains_original_minimum_diagnostics(
+def test_minimum_availability_diagnostic_remains_unchanged(
     context: ValidationContext,
 ) -> None:
-    """The pre-cache minimum diagnostics remain identical without an explicit target."""
-    original = json.loads((FIXTURES / "rhapi_shared_diagnostics.json").read_text())
-    context.target_snapshot = None
-    result = ValidationEngine().run(context)
-    assert [asdict(item) for item in result.diagnostics] == [
-        item for item in original if item["code"] in {"RH003", "RH004"}
-    ]
+    """Newer-release advice must not alter the original RH003 minimum finding."""
+    expected = json.loads((FIXTURES / "rhapi_minimum_diagnostics.json").read_text())
+    findings = ValidationEngine().run(context).diagnostics
+    assert [asdict(d) for d in findings if d.code == "RH003"] == expected

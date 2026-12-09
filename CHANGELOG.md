@@ -6,7 +6,8 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ### RHAPI compatibility
 
-- Add opt-in RH004 signature validation for `--target` / `RHFEST_TARGET` alongside the manifest minimum check, using RH005 snapshot selection. Combine equivalent minimum/target findings without inferring removals from missing members.
+- Preserve independent RH004 minimum checks and add advisory signature checks for named official stable releases at or above the minimum in the same API major. Group equivalent failures without claiming entire API versions are incompatible or inferring removals from absence.
+- RH005 now gives evidence-backed modernization advice for the latest applicable bundled stable release. Deprecated-but-present and documented removal remain distinct; keeping legacy support and the declared minimum remains a developer decision.
 
 - Share one cached source-provenance analysis per file and validation context across RH003, RH004 and RH005, preserving independent rule selection, guard semantics and diagnostic ordering.
 
@@ -19,7 +20,7 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ### Breaking changes — planned for v4.0.0
 
-- The Action's `target` input has been removed. Remove `with.target` from workflows when upgrading. RH005 checks the manifest's declared RHAPI version by default; explicit runtime selection remains available through the CLI's `--target` flag or `RHFEST_TARGET`.
+- Runtime target selection has been removed entirely. Remove `with.target` from Action workflows, `--target` from CLI/pre-commit arguments, and unset `RHFEST_TARGET` (and legacy `INPUT_TARGET`) when upgrading. The CLI flag is rejected and old environment values are ignored; there is no replacement target setting or manifest field. RH003 checks minimum availability, RH004 preserves minimum diagnostics plus named stable-release advice, and RH005 advises from explicit lifecycle evidence in the latest applicable bundled stable release. These warnings do not require dropping legacy support or raising the manifest minimum.
 - The native Python pre-commit hook requires an available Python 3.12+ interpreter instead of Docker. Install a supported interpreter before updating the hook ref; use `language_version` if pre-commit runs on an older Python.
 - The native Action uses a Bash shell and uv on the runner. GitHub-hosted Ubuntu is the supported runner; custom runners must support this execution model.
 

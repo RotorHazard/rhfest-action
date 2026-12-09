@@ -1,9 +1,8 @@
-"""Check explicit lifecycle evidence, legacy support, and offline target semantics."""
+"""Check evidence-backed modernization advice without changing legacy minima."""
 
 import hashlib
 from collections.abc import Callable
 from copy import deepcopy
-from io import StringIO
 from pathlib import Path
 from typing import Any
 
@@ -16,15 +15,9 @@ from rhfest.compatibility.catalog import (
     load_catalog,
     validate_catalog,
 )
-from rhfest.compatibility.lifecycle import (
-    CompatibilityTargetError,
-    lifecycle_evidence,
-    resolve_target,
-)
-from rhfest.core import main, run_rhfest
+from rhfest.compatibility.lifecycle import lifecycle_evidence
 from rhfest.engine import ValidationEngine
 from rhfest.models import Severity, ValidationContext
-from rhfest.report import Reporter
 from rhfest.selection import RuleSelection
 
 
@@ -50,12 +43,12 @@ def snapshot(
     }, source
 
 
-def removal(*, target: str = "v4.4.0", member: str = "db.legacy") -> dict:
+def removal(*, snapshot_id: str = "v4.4.0", member: str = "db.legacy") -> dict:
     """Represent an explicitly reviewed official notice, not inferred absence."""
     quote = f"Removed rhapi.{member}; use rhapi.db.pilots."
     return {
         "member": member,
-        "snapshots": [target],
+        "snapshots": [snapshot_id],
         "replacement": "db.pilots",
         "commit": "b" * 40,
         "path": "doc/notice.md",
@@ -92,14 +85,14 @@ def catalog() -> dict:
 def test_legacy_deprecated_removed_and_unknown_are_distinct(catalog: dict) -> None:
     """A later removal must not invalidate an older declared minimum."""
     validate_catalog(catalog)
-    assert lifecycle_evidence(("db", "legacy"), (1, 2), catalog) is None
-    assert lifecycle_evidence(("db", "legacy"), (1, 3), catalog).status == "deprecated"
+    assert lifecycle_evidence(("db", "legacy"), (1, 2), catalog).status == "removed"
+    assert lifecycle_evidence(("db", "legacy"), (1, 3), catalog).status == "removed"
     removed = lifecycle_evidence(("db", "legacy"), (1, 4), catalog)
     assert removed.status == "removed"
     assert removed.replacement == "db.pilots"
     assert lifecycle_evidence(("db", "unknown"), (1, 4), catalog) is None
     assert lifecycle_evidence(("db", "legacy"), (1, 99), catalog) is None
-    assert lifecycle_evidence(("db", "legacy"), (2, 0), catalog, "v4.4.0") is None
+    assert lifecycle_evidence(("db", "legacy"), (2, 0), catalog) is None
     assert lifecycle_evidence(("db", "legacy"), None, catalog) is None
 
 
@@ -109,29 +102,8 @@ def test_absence_alone_is_not_removal_evidence(catalog: dict) -> None:
     assert lifecycle_evidence(("db", "legacy"), (1, 4), catalog) is None
 
 
-def test_explicit_target_overrides_default_lifecycle_selection(
-    catalog: dict,
-) -> None:
-    """An explicit later runtime can diagnose removal for a valid old plugin."""
-    assert (
-        lifecycle_evidence(("db", "legacy"), (1, 2), catalog, "4.4.0").status
-        == "removed"
-    )
-    assert (
-        lifecycle_evidence(("db", "legacy"), (1, 2), catalog, "v4.3.0").status
-        == "deprecated"
-    )
-    assert lifecycle_evidence(("db", "legacy"), (1, 4), catalog, "v4.2.0") is None
-    assert (
-        lifecycle_evidence(("db", "legacy"), None, catalog, "v4.4.0").status
-        == "removed"
-    )
-    with pytest.raises(CompatibilityTargetError, match="Unknown RotorHazard target"):
-        resolve_target("latest", catalog)
-
-
 def test_ambiguous_same_api_snapshots_and_channels_are_conservative() -> None:
-    """A later patch or dev comment must not retroactively deprecate older code."""
+    """A newer stable patch provides advice; an unpublished comment does not."""
     current = "    def legacy(self): pass\n"
     deprecated = (
         "    def legacy(self):\n"
@@ -141,11 +113,9 @@ def test_ambiguous_same_api_snapshots_and_channels_are_conservative() -> None:
     catalog = build_catalog(
         [snapshot("v4.2.0", 2, current), snapshot("v4.2.1", 2, deprecated)]
     )
-    assert lifecycle_evidence(("db", "legacy"), (1, 2), catalog) is None
-    assert (
-        lifecycle_evidence(("db", "legacy"), (1, 2), catalog, "v4.2.1").status
-        == "deprecated"
-    )
+    evidence = lifecycle_evidence(("db", "legacy"), (1, 2), catalog)
+    assert evidence.status == "deprecated"
+    assert evidence.snapshot["id"] == "v4.2.1"
     catalog = build_catalog(
         [
             snapshot("v4.2.0", 2, current),
@@ -197,7 +167,7 @@ def test_conditional_comments_strings_and_parameter_notes_are_not_deprecations(
     [
         "source",
         "hash",
-        "target",
+        "snapshot",
         "present",
         "replacement",
         "partial_replacement",
@@ -214,7 +184,7 @@ def test_removal_metadata_requires_valid_provenance(
         notice["source"] = "https://example.com/notice"
     elif mutation == "hash":
         notice["sha256"] = "invalid"
-    elif mutation == "target":
+    elif mutation == "snapshot":
         notice["snapshots"] = ["v9.0.0"]
     elif mutation == "present":
         notice["snapshots"] = ["v4.2.0"]
@@ -277,7 +247,7 @@ def test_real_deprecations_are_nonblocking_and_located(
     assert diagnostic.code == "RH005"
     assert diagnostic.severity is Severity.WARNING
     assert "available but deprecated" in diagnostic.message
-    assert "declared RHAPI 1.3" in diagnostic.message
+    assert "latest bundled stable RotorHazard v4.5.2" in diagnostic.message
     assert "#L" in diagnostic.help
     assert "Official replacement" not in diagnostic.help
     assert diagnostic.line in (2, 3)
@@ -323,56 +293,19 @@ def test_valid_dynamic_and_guarded_usage_does_not_warn(
     assert not ValidationEngine().run(ValidationContext(root)).diagnostics
 
 
-def test_target_cli_env_precedence_and_unknown_target_exit(
-    repository_factory: Callable[[dict[str, Any], str], Path],
-    valid_manifest: dict[str, Any],
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """CLI, local env, and Action input share explicit offline configuration."""
-    root = repository_factory(valid_manifest)
-    (root / "custom_plugins/example/__init__.py").write_text(
-        "def initialize(rhapi):\n    rhapi.config.get_item('section', 'name')\n"
-    )
-    monkeypatch.setenv("GITHUB_WORKSPACE", str(root))
-    stream = StringIO()
-    monkeypatch.setattr("rhfest.core.Reporter", lambda: Reporter(stream, color=False))
-    monkeypatch.setenv("INPUT_TARGET", "v4.3.0")
-    with pytest.raises(SystemExit) as result:
-        main(["--select", "RH005"])
-    assert result.value.code == 0
-    assert "available but deprecated" in stream.getvalue()
-    stream.seek(0)
-    stream.truncate()
-    monkeypatch.setenv("RHFEST_TARGET", "v4.2.0")
-    with pytest.raises(SystemExit) as result:
-        main(["--select", "RH005"])
-    assert result.value.code == 0
-    assert "RH005 Public RHAPI" not in stream.getvalue()
-    with pytest.raises(SystemExit) as result:
-        main(["--select", "RH005", "--target", "4.3.0"])
-    assert result.value.code == 0
-    assert "available but deprecated" in stream.getvalue()
-    with pytest.raises(SystemExit) as result:
-        main(["--target", "latest"])
-    assert result.value.code == 2
-    assert "Unknown RotorHazard target" in capsys.readouterr().err
-
-
-def test_removal_rule_uses_explicit_target_and_reports_replacement(
+def test_removal_rule_advises_from_latest_stable_and_reports_replacement(
     catalog: dict,
     repository_factory: Callable[[dict[str, Any], str], Path],
     valid_manifest: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An old minimum is legitimate until a removed runtime is explicitly selected."""
+    """Newer removal advice leaves the declared minimum and exit status intact."""
     monkeypatch.setattr("rhfest.compatibility.rules.load_catalog", lambda: catalog)
     root = repository_factory(valid_manifest)
     (root / "custom_plugins/example/__init__.py").write_text(
         "def initialize(rhapi):\n    rhapi.db.legacy()\n"
     )
-    assert not ValidationEngine().run(ValidationContext(root)).diagnostics
-    result = ValidationEngine().run(ValidationContext(root, target_snapshot="v4.4.0"))
+    result = ValidationEngine().run(ValidationContext(root))
     diagnostic = result.diagnostics[0]
     assert result.exit_code == 0
     assert diagnostic.code == "RH005"
@@ -381,7 +314,7 @@ def test_removal_rule_uses_explicit_target_and_reports_replacement(
     assert "Official replacement: rhapi.db.pilots" in diagnostic.help
 
 
-def test_bundled_notice_coverage_and_real_target_smoke(tmp_path: Path) -> None:
+def test_bundled_notice_coverage() -> None:
     """Verify three deprecated config aliases and no invented removal records."""
     catalog = load_catalog()
     validate_catalog(catalog)
@@ -391,9 +324,6 @@ def test_bundled_notice_coverage_and_real_target_smoke(tmp_path: Path) -> None:
         if any("deprecation" in v["definition"] for v in variants)
     }
     assert {"config.config", "config.get_item", "config.set_item"} <= deprecated
-    stream = StringIO()
-    with pytest.raises(CompatibilityTargetError):
-        run_rhfest(tmp_path, Reporter(stream), target="latest")
 
 
 def test_exact_notice_quote_is_verified_independently_of_digest(
@@ -417,16 +347,3 @@ def test_exact_notice_quote_is_verified_independently_of_digest(
     notice["line"] = 2
     notice["source"] = notice["source"].replace("#L1", "#L2")
     assert update.regenerate(tmp_path, [pin], removals=[notice])["removals"] == [notice]
-
-
-def test_target_major_requires_explicit_review(
-    catalog: dict,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Never extrapolate a removal notice or enable a new API major automatically."""
-    catalog["snapshots"][-1]["api_version"] = "2.0"
-    assert lifecycle_evidence(("db", "legacy"), (1, 2), catalog, "v4.4.0") is None
-    monkeypatch.setattr("rhfest.core.load_catalog", lambda: catalog)
-    with pytest.raises(CompatibilityTargetError, match="major requires review"):
-        run_rhfest(tmp_path, Reporter(StringIO()), target="v4.4.0")
