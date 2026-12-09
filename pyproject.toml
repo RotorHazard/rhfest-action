@@ -1,9 +1,24 @@
 [project]
 name = "rhfest"
-description = "RotorHazard plugin validation action"
+description = "Validate RotorHazard plugin manifests, repository structure and Python source"
 version = "4.0.0"
 readme = "README.md"
 license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "RotorHazard" }]
+keywords = ["rotorhazard", "plugins", "manifest", "validation", "pre-commit"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Utilities",
+]
 requires-python = ">=3.12"
 dependencies = [
   "requests>=2.32.3",
