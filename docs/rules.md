@@ -374,6 +374,23 @@ Python source rules must consume the parsed `PythonSource` values exposed throug
 second time. Keep provenance helpers in `rhfest/source.py` reusable when a
 future rule needs the same conservative symbol knowledge.
 
+RH003, RH004 and RH005 request a shared provenance analysis from
+`rhfest/compatibility/analysis.py`. Each parsed source snapshot is analyzed once
+for those three rules within its `ValidationContext`. The result retains both
+ordered callback streams (public member accesses and calls) and immutable guard
+sets. Attribute and call guards remain separate: a `TypeError` fallback protects
+RH004 calls, while `AttributeError` protects member accesses as well.
+
+The first consuming rule prepares the cache; no compatibility rule must run
+before another one. Each rule still applies its own filtering, catalog evidence
+and diagnostic ordering. Selection continues to filter diagnostics after
+analysis. Cache entries are local to the context and tied to the exact
+`PythonSource` object, so a newly parsed snapshot replaces the entry for that
+path even when its text is unchanged. AST nodes and guard IDs are never reused
+from a different context or source snapshot. Source snapshots are treated as
+read-only. Manifest requirements, target selection and diagnostics are not
+cached, so rules evaluate the current compatibility inputs on every check.
+
 Structure errors prevent the manifest phase from running. MAN000 converts
 manifest loading and JSON parsing failures to diagnostics; later manifest rules
 require its successfully prepared document.

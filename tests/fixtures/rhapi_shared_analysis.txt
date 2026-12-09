@@ -1,0 +1,25 @@
+raise RuntimeError('plugin code must never execute')
+
+
+def initialize(rhapi):
+    api = rhapi
+    db = api.db
+    alter = db.pilotrun_alter
+    alter(1)
+    label = 'é'; api.filters.add('hook', 'example', fn, with_context=True)
+    api.config.get_item('section', 'name')
+    try:
+        api.config.get_item(wrong=True)
+    except TypeError:
+        pass
+    try:
+        api.config.get_item(wrong=True)
+        api.db.pilotrun_alter(1)
+    except AttributeError:
+        pass
+    if hasattr(api.db, 'pilotrun_alter'):
+        api.db.pilotrun_alter(1)
+        api.config.get_item(wrong=True)
+    [rhapi.config.get_item(wrong=True) for rhapi in objects]
+    api = object()
+    api.config.get_item(wrong=True)

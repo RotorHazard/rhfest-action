@@ -2,6 +2,7 @@
 
 import ast
 
+from rhfest.compatibility.analysis import analysis_for
 from rhfest.compatibility.calls import incompatible_call
 from rhfest.compatibility.catalog import (
     api_snapshots,
@@ -9,7 +10,6 @@ from rhfest.compatibility.catalog import (
     parse_api_version,
     required_api,
 )
-from rhfest.compatibility.guards import guarded_attributes, guarded_calls
 from rhfest.compatibility.lifecycle import lifecycle_evidence
 from rhfest.compatibility.resolver import member_coverage
 from rhfest.models import (
@@ -21,7 +21,7 @@ from rhfest.models import (
     ValidationContext,
 )
 from rhfest.rule import Rule
-from rhfest.source import RhapiProvenance, RhapiProvenanceAnalyzer, locate_attribute
+from rhfest.source import RhapiProvenance, locate_attribute
 
 
 class MinimumApiVersionRule(Rule):
@@ -48,19 +48,11 @@ class MinimumApiVersionRule(Rule):
         snapshots = api_snapshots(declared, catalog)
         diagnostics = []
         for source in context.python_sources or ():
-            guarded = guarded_attributes(source.tree)
-            accesses: list[tuple[ast.Attribute, RhapiProvenance]] = []
-            analyzer = RhapiProvenanceAnalyzer(
-                lambda *_: None,
-                on_public_access=lambda node, provenance, found=accesses: found.append(
-                    (node, provenance)
-                ),
-            )
-            analyzer.analyze(source.tree)
+            analysis = analysis_for(context, source)
             # Keep only the longest chain at each expression's root location.
             terminal: dict[tuple[int, int], tuple[ast.Attribute, RhapiProvenance]] = {}
-            for node, provenance in accesses:
-                if id(node) not in guarded:
+            for node, provenance in analysis.accesses:
+                if id(node) not in analysis.guarded_attributes:
                     key = (node.lineno, node.col_offset)
                     previous = terminal.get(key)
                     if previous is None or len(provenance.path) > len(previous[1].path):
@@ -149,16 +141,9 @@ class ApiCallSignatureRule(Rule):
         catalog = load_catalog()
         diagnostics = []
         for source in context.python_sources or ():
-            guarded = guarded_calls(source.tree)
-            calls: list[tuple[ast.Call, RhapiProvenance]] = []
-            RhapiProvenanceAnalyzer(
-                lambda *_: None,
-                on_public_call=lambda node, provenance, found=calls: found.append(
-                    (node, provenance)
-                ),
-            ).analyze(source.tree)
-            for call, provenance in calls:
-                if id(call) in guarded:
+            analysis = analysis_for(context, source)
+            for call, provenance in analysis.calls:
+                if id(call) in analysis.guarded_calls:
                     continue
                 mismatch = incompatible_call(call, provenance.path, declared, catalog)
                 if mismatch is None:
@@ -219,16 +204,9 @@ class ApiLifecycleRule(Rule):
         catalog = load_catalog()
         diagnostics = []
         for source in context.python_sources or ():
-            guarded = guarded_attributes(source.tree)
-            accesses: list[tuple[ast.Attribute, RhapiProvenance]] = []
-            RhapiProvenanceAnalyzer(
-                lambda *_: None,
-                on_public_access=lambda node, provenance, found=accesses: found.append(
-                    (node, provenance)
-                ),
-            ).analyze(source.tree)
-            for node, provenance in accesses:
-                if id(node) in guarded:
+            analysis = analysis_for(context, source)
+            for node, provenance in analysis.accesses:
+                if id(node) in analysis.guarded_attributes:
                     continue
                 evidence = lifecycle_evidence(
                     provenance.path, declared, catalog, context.target_snapshot
