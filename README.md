@@ -266,20 +266,21 @@ changed or arbitrary wrappers remain unknown. Public method aliases such as
 `rhapi.__` use their snapshot-specific target signatures while diagnostics keep
 the public alias name. Unresolved aliases remain unknown. Stable snapshots take
 precedence over prerelease and development observations. Warnings do not fail
-validation;
-`--ignore RH004` suppresses them.
+validation; `--ignore RH004` suppresses them.
 
 `RH005` warns about explicitly deprecated or documented removed members. It
 checks the declared minimum API by default. To inspect a newer runtime's
 lifecycle state, select an exact bundled RotorHazard release:
 
 ```bash
-uv run python -m rhfest.core --select RH005 --target v4.5.2
+uv run python -m rhfest.core --select RH004,RH005 --target v4.5.2
 ```
 
 `RHFEST_TARGET` is also available for explicit runtime selection. The Action
-has no `target` input. This target applies to RH005, while RH003
-and RH004 keep checking the manifest minimum. Targets never download new data.
+has no `target` input. The target selects RH005 lifecycle evidence and adds
+RH004 signature checks for that exact snapshot. RH003 and RH004 keep checking
+the manifest minimum; equivalent RH004 findings are combined. Targets never
+download new data.
 Later removals do not invalidate old-version plugins by default. See the
 [RH005 rule](docs/rules.md#rh005--api-lifecycle-evidence) for evidence and coverage.
 

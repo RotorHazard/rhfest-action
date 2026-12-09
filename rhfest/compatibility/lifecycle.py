@@ -27,6 +27,21 @@ def resolve_target(value: str, catalog: dict) -> dict:
     raise CompatibilityTargetError(msg)
 
 
+def target_snapshots(
+    value: str, declared: tuple[int, int] | None, catalog: dict
+) -> tuple[dict, ...]:
+    """Select one explicit snapshot without crossing an unreviewed API major."""
+    if declared is not None and declared[0] not in SUPPORTED_API_MAJORS:
+        return ()
+    snapshot = resolve_target(value, catalog)
+    target_api = parse_api_version(snapshot["api_version"])
+    if target_api[0] not in SUPPORTED_API_MAJORS or (
+        declared is not None and target_api[0] != declared[0]
+    ):
+        return ()
+    return (snapshot,)
+
+
 @dataclass(frozen=True, slots=True)
 class LifecycleEvidence:
     """A consistently documented lifecycle state at covered target snapshots."""
@@ -48,12 +63,7 @@ def lifecycle_evidence(
     if declared is not None and declared[0] not in SUPPORTED_API_MAJORS:
         return None
     if target is not None:
-        snapshots = [resolve_target(target, catalog)]
-        target_api = parse_api_version(snapshots[0]["api_version"])
-        if target_api[0] not in SUPPORTED_API_MAJORS or (
-            declared is not None and target_api[0] != declared[0]
-        ):
-            return None
+        snapshots = target_snapshots(target, declared, catalog)
     elif declared is not None:
         snapshots = api_snapshots(declared, catalog)
     else:

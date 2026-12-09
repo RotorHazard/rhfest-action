@@ -109,7 +109,7 @@ def test_absence_alone_is_not_removal_evidence(catalog: dict) -> None:
     assert lifecycle_evidence(("db", "legacy"), (1, 4), catalog) is None
 
 
-def test_explicit_target_overrides_default_minimum_for_lifecycle_only(
+def test_explicit_target_overrides_default_lifecycle_selection(
     catalog: dict,
 ) -> None:
     """An explicit later runtime can diagnose removal for a valid old plugin."""

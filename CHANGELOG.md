@@ -6,6 +6,8 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ### RHAPI compatibility
 
+- Add opt-in RH004 signature validation for `--target` / `RHFEST_TARGET` alongside the manifest minimum check, using RH005 snapshot selection. Combine equivalent minimum/target findings without inferring removals from missing members.
+
 - Share one cached source-provenance analysis per file and validation context across RH003, RH004 and RH005, preserving independent rule selection, guard semantics and diagnostic ordering.
 
 - Resolve explicit public root method aliases such as `rhapi.__` to their canonical targets, preserving snapshot availability and bound signatures. Keep missing, cyclic or dynamic aliases unresolved; retain schema 3 with optional `alias_of` metadata.

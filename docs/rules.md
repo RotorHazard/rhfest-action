@@ -224,6 +224,24 @@ call targets, callable property/attribute values, unresolved `*args`/`**kwargs`,
 and members missing from the target API are not signature findings. RH003
 handles newer member introductions separately.
 
+An explicit `--target SNAPSHOT` or `RHFEST_TARGET` adds a separate signature
+check against that exact bundled snapshot, using the same stable/prerelease/
+development ID resolution as RH005. It never replaces the manifest minimum
+check: a target-compatible call may still warn about its declared minimum, and
+a minimum-compatible call may warn about the target. Without a target only the
+minimum contract is checked. An uncovered minimum version does not prevent
+checking a known target within a reviewed API major; cross-major comparisons
+remain outside coverage.
+
+Target findings name the RotorHazard snapshot, channel and RHAPI version.
+Equivalent binding errors at the same source location are combined into one
+warning identifying both scopes and preserving each scope's signatures and
+source evidence. Different binding errors remain separate, in minimum-then-target
+order. The same guard and dynamic-argument exclusions apply to both checks.
+Missing members, properties and unknown target signatures do not establish
+signature incompatibility or documented removal; no neighboring snapshot is
+used as a substitute.
+
 Diagnostics identify the member, declared API, incompatible argument or binding
 error, known bound signatures, and an immutable upstream source reference.
 Unknown default values are displayed as `...`. This is a warning-first rollout:
@@ -252,7 +270,9 @@ Release IDs may omit `v`;
 prereleases and development snapshots require their exact bundled IDs (a
 development ID includes its commit SHA). Unknown targets fail configuration with
 exit code 2 and never trigger a download. Unreviewed API majors are not enabled.
-The target applies to RH005; RH003 and RH004 still check the manifest's minimum.
+The target selects RH005 lifecycle evidence and adds an exact-snapshot signature
+check to RH004. RH003 still checks the manifest minimum; RH004 always keeps its
+minimum check alongside any target check.
 It does not certify complete runtime compatibility.
 
 RH005 shares the existing public-member alias analysis and excludes recognized

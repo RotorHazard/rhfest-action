@@ -22,7 +22,7 @@ from rhfest.selection import RuleSelection
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SOURCE = (FIXTURES / "rhapi_shared_analysis.txt").read_text()
-EXPECTED = json.loads((FIXTURES / "rhapi_shared_diagnostics.json").read_text())
+EXPECTED = json.loads((FIXTURES / "rhapi_shared_target_diagnostics.json").read_text())
 COMPATIBILITY_RULES = (
     MinimumApiVersionRule(),
     ApiCallSignatureRule(),
@@ -61,7 +61,7 @@ def analyzed_trees(monkeypatch: pytest.MonkeyPatch) -> list[ast.Module]:
     return trees
 
 
-def test_diagnostics_match_pre_cache_fixture_offline(
+def test_diagnostics_match_shared_fixture_offline(
     context: ValidationContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Preserve complete diagnostics and their order in the full engine."""
@@ -221,6 +221,23 @@ def test_manifest_and_target_evidence_are_not_cached(
     manifest = {**context.manifest_data, "required_rhapi_version": "1.7"}
     context.manifest_document = ManifestDocument(json.dumps(manifest), manifest)
     context.target_snapshot = "v4.2.0"
-    for rule in COMPATIBILITY_RULES:
+    for rule in (MinimumApiVersionRule(), ApiLifecycleRule()):
         assert rule.check(context) == []
+    findings = ApiCallSignatureRule().check(context)
+    assert len(findings) == 1
+    assert "target RotorHazard v4.2.0" in findings[0].message
+    context.target_snapshot = None
+    assert ApiCallSignatureRule().check(context) == []
     assert len(analyzed_trees) == 1
+
+
+def test_no_target_retains_original_minimum_diagnostics(
+    context: ValidationContext,
+) -> None:
+    """The pre-cache minimum diagnostics remain identical without an explicit target."""
+    original = json.loads((FIXTURES / "rhapi_shared_diagnostics.json").read_text())
+    context.target_snapshot = None
+    result = ValidationEngine().run(context)
+    assert [asdict(item) for item in result.diagnostics] == [
+        item for item in original if item["code"] in {"RH003", "RH004"}
+    ]

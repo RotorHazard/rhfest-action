@@ -5,12 +5,13 @@ import inspect
 from dataclasses import dataclass
 
 from rhfest.compatibility.catalog import SUPPORTED_API_MAJORS, api_snapshots
+from rhfest.compatibility.lifecycle import target_snapshots
 from rhfest.compatibility.resolver import member_coverage
 
 
 @dataclass(frozen=True, slots=True)
 class CallMismatch:
-    """One call rejected by every known signature of the declared API."""
+    """One call rejected by every signature of the selected covered snapshots."""
 
     reason: str
     node: ast.AST
@@ -81,17 +82,25 @@ def binding_error(
 def incompatible_call(
     call: ast.Call,
     path: tuple[str, ...],
-    declared: tuple[int, int],
+    declared: tuple[int, int] | None,
     catalog: dict,
+    *,
+    target: str | None = None,
 ) -> CallMismatch | None:
-    """Warn only if all known signatures at the declared API reject this call."""
+    """Warn only if every selected minimum or explicit target signature rejects."""
     if (
-        declared[0] not in SUPPORTED_API_MAJORS
+        (declared is not None and declared[0] not in SUPPORTED_API_MAJORS)
         or any(isinstance(argument, ast.Starred) for argument in call.args)
         or any(keyword.arg is None for keyword in call.keywords)
     ):
         return None
-    coverage = member_coverage(path, api_snapshots(declared, catalog), catalog)
+    if target is not None:
+        snapshots = target_snapshots(target, declared, catalog)
+    elif declared is not None:
+        snapshots = api_snapshots(declared, catalog)
+    else:
+        return None
+    coverage = member_coverage(path, snapshots, catalog)
     if not coverage or any(item.status != "present" for item in coverage):
         # Absence is not a signature, and unknown coverage is not proof.
         return None
@@ -104,9 +113,6 @@ def incompatible_call(
         if error is None:
             return None
         rejected.append((error, item.snapshot, signature))
-    if not rejected:
-        # Member introductions are RH003's responsibility.
-        return None
     (reason, node), evidence, _ = rejected[0]
     return CallMismatch(
         reason,

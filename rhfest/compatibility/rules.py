@@ -3,7 +3,7 @@
 import ast
 
 from rhfest.compatibility.analysis import analysis_for
-from rhfest.compatibility.calls import incompatible_call
+from rhfest.compatibility.calls import CallMismatch, incompatible_call
 from rhfest.compatibility.catalog import (
     api_snapshots,
     load_catalog,
@@ -15,6 +15,7 @@ from rhfest.compatibility.resolver import member_coverage
 from rhfest.models import (
     Capability,
     Diagnostic,
+    PythonSource,
     RuleFamily,
     RulePhase,
     Severity,
@@ -119,7 +120,7 @@ class MinimumApiVersionRule(Rule):
 
 
 class ApiCallSignatureRule(Rule):
-    """RH004: warn about proven incompatible calls at the declared API."""
+    """RH004: check the minimum API and an optional explicit target snapshot."""
 
     code = "RH004"
     family = RuleFamily.ROTORHAZARD
@@ -129,14 +130,14 @@ class ApiCallSignatureRule(Rule):
     requires = frozenset({Capability.PYTHON_SOURCES, Capability.MANIFEST_DATA})
 
     def check(self, context: ValidationContext) -> list[Diagnostic]:
-        """Compare resolved, unguarded calls with the declared API's signatures."""
+        """Check minimum and target contracts, merging equivalent failures."""
         manifest = context.manifest_data
         declared = (
             parse_api_version(manifest.get("required_rhapi_version"))
             if isinstance(manifest, dict)
             else None
         )
-        if declared is None:
+        if declared is None and context.target_snapshot is None:
             return []
         catalog = load_catalog()
         diagnostics = []
@@ -145,42 +146,89 @@ class ApiCallSignatureRule(Rule):
             for call, provenance in analysis.calls:
                 if id(call) in analysis.guarded_calls:
                     continue
-                mismatch = incompatible_call(call, provenance.path, declared, catalog)
-                if mismatch is None:
-                    continue
-                node = mismatch.node
-                line = node.lineno
-                source_line = source.source.splitlines()[line - 1]
-                column = (
-                    len(source_line.encode("utf-8")[: node.col_offset].decode("utf-8"))
-                    + 1
-                )
-                location = {"line": line, "column": column}
-                if isinstance(node, ast.Attribute):
-                    location = locate_attribute(source.source, node)
-                elif isinstance(node, ast.keyword) and node.arg is not None:
-                    location["end_line"] = line
-                    location["end_column"] = column + len(node.arg)
-                elif isinstance(node, ast.Name):
-                    location["end_line"] = line
-                    location["end_column"] = column + len(node.id)
-                diagnostics.append(
-                    self.diagnostic(
-                        f"Call to 'rhapi.{'.'.join(provenance.path)}' is incompatible "
-                        f"with RHAPI {declared[0]}.{declared[1]}: {mismatch.reason}.",
-                        path=source.relative_path,
-                        **location,
-                        help_text=(
-                            "Known bound signature(s): "
-                            + "; ".join(mismatch.signatures)
-                            + f". Source ({mismatch.evidence['channel']}, "
-                            + f"{mismatch.evidence['ref']}): "
-                            + mismatch.evidence["source"]
-                            + ". Check arguments, the declared API, or a fallback."
-                        ),
+                checks: list[tuple[str, CallMismatch]] = []
+                minimum = incompatible_call(call, provenance.path, declared, catalog)
+                if minimum is not None:
+                    checks.append((f"RHAPI {declared[0]}.{declared[1]}", minimum))
+                if context.target_snapshot is not None:
+                    target = incompatible_call(
+                        call,
+                        provenance.path,
+                        declared,
+                        catalog,
+                        target=context.target_snapshot,
                     )
-                )
+                    if target is not None:
+                        evidence = target.evidence
+                        checks.append(
+                            (
+                                (
+                                    f"target RotorHazard {evidence['id']} "
+                                    f"({evidence['channel']}; "
+                                    f"RHAPI {evidence['api_version']})"
+                                ),
+                                target,
+                            )
+                        )
+                if len(checks) == 2 and (
+                    checks[0][1].reason == checks[1][1].reason
+                    and checks[0][1].node is checks[1][1].node
+                ):
+                    diagnostics.append(
+                        self._call_diagnostic(source, provenance.path, checks)
+                    )
+                else:
+                    diagnostics.extend(
+                        self._call_diagnostic(source, provenance.path, [check])
+                        for check in checks
+                    )
         return diagnostics
+
+    def _call_diagnostic(
+        self,
+        source: PythonSource,
+        path: tuple[str, ...],
+        checks: list[tuple[str, CallMismatch]],
+    ) -> Diagnostic:
+        """Keep the original source location and evidence for each rejected scope."""
+        mismatch = checks[0][1]
+        node = mismatch.node
+        line = node.lineno
+        source_line = source.source.splitlines()[line - 1]
+        column = len(source_line.encode("utf-8")[: node.col_offset].decode("utf-8")) + 1
+        location = {"line": line, "column": column}
+        if isinstance(node, ast.Attribute):
+            location = locate_attribute(source.source, node)
+        elif isinstance(node, ast.keyword) and node.arg is not None:
+            location["end_line"] = line
+            location["end_column"] = column + len(node.arg)
+        elif isinstance(node, ast.Name):
+            location["end_line"] = line
+            location["end_column"] = column + len(node.id)
+        details = []
+        for label, rejected in checks:
+            evidence = rejected.evidence
+            detail = (
+                "Known bound signature(s): "
+                + "; ".join(rejected.signatures)
+                + f". Source ({evidence['channel']}, {evidence['ref']}): "
+                + evidence["source"]
+            )
+            details.append(f"{label}: {detail}" if len(checks) > 1 else detail)
+        return self.diagnostic(
+            f"Call to 'rhapi.{'.'.join(path)}' is incompatible with "
+            + " and ".join(label for label, _ in checks)
+            + f": {mismatch.reason}.",
+            path=source.relative_path,
+            **location,
+            help_text=". ".join(details)
+            + (
+                ". Check arguments, the declared API, or a fallback."
+                if len(checks) == 1 and not checks[0][0].startswith("target ")
+                else ". Check arguments against the reported signatures "
+                "or provide a fallback."
+            ),
+        )
 
 
 class ApiLifecycleRule(Rule):

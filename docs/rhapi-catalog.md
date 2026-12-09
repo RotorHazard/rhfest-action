@@ -57,8 +57,11 @@ disappearances and reintroductions within an API version do not establish an
 API-version boundary: no higher API minimum is invented. RH004 requires a known
 method signature in every selected snapshot and warns only if all reject the
 call; any accepted or unknown shape, or missing member, suppresses the signature
-warning. RH005 still requires consistent explicit lifecycle evidence across all
-selected snapshots, or evidence for the explicitly selected target.
+warning. An explicit target adds an exact-snapshot RH004 signature check while
+preserving the minimum check; equivalent findings are combined. Unknown target
+signatures and absence yield no signature/removal claim. RH005 still requires
+consistent explicit lifecycle evidence across all selected snapshots, or
+evidence for the explicitly selected target.
 These checks describe only bundled observations, not missing releases or a
 continuous range of supported RotorHazard versions.
 

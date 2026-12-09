@@ -56,7 +56,7 @@ def run_rhfest(
     if selection.active:
         active_reporter.report_configuration(selection.summary)
     if target_snapshot is not None:
-        active_reporter.report_configuration(f"target={target_snapshot} (RH005)")
+        active_reporter.report_configuration(f"target={target_snapshot} (RH004, RH005)")
     context = ValidationContext(
         Path(base_path).resolve(), target_snapshot=target_snapshot
     )
@@ -92,8 +92,9 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--target",
         metavar="SNAPSHOT",
-        help="RotorHazard snapshot for RH005 (for example v4.5.2); "
-        "defaults to the declared API.",
+        help="RotorHazard snapshot for additional RH004 checks and RH005 "
+        "(for example v4.5.2); "
+        "RH004 always checks the declared minimum API.",
     )
     return parser
 
