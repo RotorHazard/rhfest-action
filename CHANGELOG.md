@@ -4,51 +4,38 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ## Unreleased
 
+### Breaking changes — v4.0.0
+
+- The GitHub Action and pre-commit hook run natively instead of building Docker
+  images. The Action supports GitHub-hosted Ubuntu and provisions Python itself.
+  The hook requires an installed Python 3.12+ interpreter.
+- Runtime target selection is removed. Delete `with.target`, CLI/pre-commit
+  `--target` arguments and `RHFEST_TARGET`/`INPUT_TARGET` environment settings.
+  There is no replacement setting or manifest field.
+
+When upgrading the hook ref, keep the same repository URL, hook ID, stages and
+selector arguments. If needed, set `language_version: python3.12` to select an
+installed supported interpreter. Existing v3 refs and moving v3 tags retain
+the Docker implementation; these changes will ship as v4.0.0.
+
+### Added
+
+- Standalone `rhfest` CLI distribution through PyPI, runnable with uvx or pipx
+  on Python 3.12+. The Action and hook install their selected Git ref.
+- Consistent package-version reporting, including `rhfest --version`.
+
 ### RHAPI compatibility
 
-- Add per-member, per-snapshot definition spans and commit-pinned source links to RH003/RH004 evidence, including separate alias assignment and canonical definition references. Preserve semantic grouping and schema-3 compatibility while keeping lifecycle notices distinct.
+- RH003 distinguishes member availability between releases sharing an API version.
+- RH004 keeps minimum-API signature checks and adds advice for affected newer
+  stable releases in the same reviewed API major, grouping equivalent failures.
+- RH005 gives explicit deprecation/removal advice from the latest applicable
+  bundled stable release. Absence alone does not establish removal.
+- Better signature coverage for verified forwarding decorators and public method
+  aliases, with precise commit-pinned definition links in RH003/RH004 evidence.
 
-- Preserve independent RH004 minimum checks and add advisory signature checks for named official stable releases at or above the minimum in the same API major. Group equivalent failures without claiming entire API versions are incompatible or inferring removals from absence.
-- RH005 now gives evidence-backed modernization advice for the latest applicable bundled stable release. Deprecated-but-present and documented removal remain distinct; keeping legacy support and the declared minimum remains a developer decision.
-
-- Share one cached source-provenance analysis per file and validation context across RH003, RH004 and RH005, preserving independent rule selection, guard semantics and diagnostic ordering.
-
-- Resolve explicit public root method aliases such as `rhapi.__` to their canonical targets, preserving snapshot availability and bound signatures. Keep missing, cyclic or dynamic aliases unresolved; retain schema 3 with optional `alias_of` metadata.
-
-- Extract signatures through the verified upstream `callWithDatabaseWrapper` implementation, preserving method binding and argument categories. Regenerate the bundled catalog from the existing snapshot pins; changed or unknown decorators remain unresolved.
-
-- Resolve every covered stable snapshot sharing an RHAPI version, distinguishing present, absent and unknown members. RH003 reports release-specific availability differences without inventing a higher API minimum or removal notice.
-- Require known signatures in every selected snapshot before RH004 reports an incompatible call; missing members and unknown signatures do not establish signature incompatibility.
-
-### Breaking changes — planned for v4.0.0
-
-- Runtime target selection has been removed entirely. Remove `with.target` from Action workflows, `--target` from CLI/pre-commit arguments, and unset `RHFEST_TARGET` (and legacy `INPUT_TARGET`) when upgrading. The CLI flag is rejected and old environment values are ignored; there is no replacement target setting or manifest field. RH003 checks minimum availability, RH004 preserves minimum diagnostics plus named stable-release advice, and RH005 advises from explicit lifecycle evidence in the latest applicable bundled stable release. These warnings do not require dropping legacy support or raising the manifest minimum.
-- The native Python pre-commit hook requires an available Python 3.12+ interpreter instead of Docker. Install a supported interpreter before updating the hook ref; use `language_version` if pre-commit runs on an older Python.
-- The native Action uses a Bash shell and uv on the runner. GitHub-hosted Ubuntu is the supported runner; custom runners must support this execution model.
-
-Keep existing v3 release refs and moving v3 tags on the Docker-based implementation. Publish these integration changes as v4.0.0.
-
-### Native GitHub Action
-
-The GitHub Action now runs the Python package directly through uv instead of building a Docker image. The repository path and the `select` and `ignore` inputs remain unchanged. The Action provisions Python itself, uses the selected source ref and lockfile, and validates the caller's repository in a separate environment.
-
-### Native pre-commit hook
-
-The `rhfest` pre-commit hook now installs the Python package from the selected Git ref in pre-commit's isolated environment instead of building a Docker image. Python 3.12 or newer must be available. The repository URL, hook ID, stages, arguments and environment settings remain unchanged after updating the ref. Dependencies are resolved from `pyproject.toml`; pre-commit does not use `uv.lock`.
-
-### Standalone package distribution
-
-The minimum supported Python version is now 3.12. The Action provisions its own Python 3.15 runtime independently of the plugin's interpreter.
-
-RHFest releases can now publish the `rhfest` package to PyPI through Trusted Publishing. The `rhfest` command can be run with uvx or installed with pipx, using Python 3.12 or newer. The existing GitHub Action and pre-commit hook continue to use their selected source ref.
-
-### Consistent version reporting
-
-The Action, pre-commit hook, local CLI and published Docker image now install the same Python package and report its package version. SHA-pinned Actions report the release version instead of using the commit hash as the version. The Action continues to run its selected source ref.
-
-The package version is now part of normal release preparation alongside the changelog. Version detection no longer depends on the `RHFEST_VERSION` environment variable or Docker build argument.
-
-The installed `rhfest` command also supports `--version`. Existing `python -m rhfest.core` invocations remain available.
+Compatibility warnings remain non-fatal and work offline. They do not rewrite
+the declared minimum or require dropping legacy support.
 
 ## [3.3.0] - 2026-12-08
 
