@@ -22,9 +22,9 @@ jobs:
       - uses: RotorHazard/rhfest-action@vX.Y.Z
 ```
 
-Replace `vX.Y.Z` with a published release tag. The native integrations documented
-here will first ship in **v4.0.0**; v3 releases use Docker. See the
-[migration notes](CHANGELOG.md#unreleased) before upgrading.
+Replace `vX.Y.Z` with a published release tag. The native integrations require
+**v4.0.0 or later**; v3 releases use Docker.
+See the [migration notes](CHANGELOG.md) before upgrading.
 
 The native Action supports GitHub-hosted Ubuntu and provisions Python through
 uv. It installs RHFest from the selected ref and lockfile in an isolated
@@ -58,8 +58,7 @@ native Action/hook, and run from the plugin repository root. See the
 
 ## Pre-commit
 
-Add this to `.pre-commit-config.yaml`, choosing a published release containing
-the native Python hook (v4.0.0 or later):
+Add this to `.pre-commit-config.yaml`:
 
 ```yaml
 repos:

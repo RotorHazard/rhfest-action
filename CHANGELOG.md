@@ -4,7 +4,9 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 
 ## Unreleased
 
-### Breaking changes — v4.0.0
+## [4.0.0] - 2026-12-09
+
+### Breaking changes
 
 - The GitHub Action and pre-commit hook run natively instead of building Docker
   images. The Action supports GitHub-hosted Ubuntu and provisions Python itself.
@@ -19,7 +21,7 @@ This changelog highlights user-facing changes in RHFest. The complete list of me
 When upgrading the hook ref, keep the same repository URL, hook ID, stages and
 selector arguments. If needed, set `language_version: python3.12` to select an
 installed supported interpreter. Existing v3 refs and moving v3 tags retain
-the Docker implementation; these changes will ship as v4.0.0.
+the Docker implementation.
 
 ### Added
 
@@ -224,7 +226,8 @@ The new rules report warnings without failing validation and support the existin
 - Initial release of the RHFest GitHub Action with plugin repository structure and manifest validation.
 - Added validation logging and GitHub Actions integration.
 
-[Unreleased]: https://github.com/RotorHazard/rhfest-action/compare/v3.3.0...develop
+[Unreleased]: https://github.com/RotorHazard/rhfest-action/compare/v4.0.0...develop
+[4.0.0]: https://github.com/RotorHazard/rhfest-action/compare/v3.3.0...v4.0.0
 [3.3.0]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.3...v3.3.0
 [3.2.3]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.2...v3.2.3
 [3.2.2]: https://github.com/RotorHazard/rhfest-action/compare/v3.2.1...v3.2.2
